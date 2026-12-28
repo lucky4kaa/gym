@@ -463,7 +463,9 @@ var screens={
         '<div class="row"><button class="grow" data-act="hadd" data-v="'+i+'">'+L("+ set","+ подход")+'</button></div>'+
         '<input id="hn'+i+'" data-note="'+i+'" placeholder="'+L("Note","Заметка")+'" value="'+esc(e.note)+'" style="margin-top:6px"></section>';}).join("")+
       '<button class="danger" data-act="hremove">'+L("Delete workout","Удалить тренировку")+'</button></div>';
-    return page(body,'<button class="big" data-act="copy">'+L("Copy workout","Скопировать тренировку")+'</button>')+navHtml();
+    var link=chatLink(), label=L("To Gym chat","В чат Gym");
+    var toChat=link?'<a class="big" href="'+esc(link)+'" target="_blank" rel="noopener" data-act="tochat">'+label+'</a>':'<button class="big" data-act="chatcfg">'+label+'</button>';
+    return page(body,'<div class="col">'+toChat+'<button class="ghost" data-act="copy">'+L("Copy workout","Скопировать тренировку")+'</button></div>')+navHtml();
   },
   progress:function(){
     var list=doneList().slice().reverse(), names=[];
@@ -487,7 +489,8 @@ var screens={
     var body='<div class="col"><h1>'+L("Plan","План")+'</h1><div class="row">'+P.days.map(function(x,i){return '<button class="grow" data-act="pday" data-v="'+i+'" style="'+(i===d?"background:var(--accent);color:var(--ink)":"")+'" aria-pressed="'+(i===d)+'">'+dayName(i+1)+'</button>';}).join("")+'</div>'+
       '<div class="week" role="group" aria-label="'+L("Weekday","День недели")+'">'+[1,2,3,4,5,6,0].map(function(x){var on=weekday(P.days,d)===x;return '<button data-act="pwd" data-v="'+x+'" class="'+(on?"on":"")+'" aria-pressed="'+on+'"'+(planLoaded?"":" disabled")+'>'+WD[LANG()][x]+'</button>';}).join("")+'</div>'+
       P.days[d].exercises.map(function(e,i){return '<div class="pl"><button class="exline" data-act="pedit" data-v="'+i+'">'+pic(e.name)+'<span><span>'+esc(exName(e.name))+'</span>'+dose(e.sets,e)+'<small>'+L("rest "+e.rest+" s","отдых "+e.rest+" с")+'</small></span></button><button data-act="pup" data-v="'+i+'" aria-label="'+L("Move up","Выше")+'"'+(i?"":" disabled")+'>↑</button><button data-act="pdown" data-v="'+i+'" aria-label="'+L("Move down","Ниже")+'"'+(i<P.days[d].exercises.length-1?"":" disabled")+'>↓</button></div>';}).join("")+
-      '<section class="card col"><b>'+L("History backup","Копия истории")+'</b><span class="mute" id="syncst">'+esc(gymSync.status())+'</span><button data-act="sync">'+L("Set up backup","Настроить копию")+'</button></section></div>';
+      '<section class="card col"><b>'+L("History backup","Копия истории")+'</b><span class="mute" id="syncst">'+esc(gymSync.status())+'</span><button data-act="sync">'+L("Set up backup","Настроить копию")+'</button></section>'+
+      '<section class="card col"><b>'+L("Gym chat in Claude","Чат Gym в Claude")+'</b><span class="mute">'+(chatLink()?L("Link saved","Ссылка сохранена"):L("Not set up","Не настроен"))+'</span><button data-act="chatcfg">'+L("Chat link","Ссылка на чат")+'</button></section></div>';
     return page(body,'<button class="big" data-act="padd"'+(planLoaded?"":" disabled")+'>'+L("Add exercise","Добавить упражнение")+'</button>')+navHtml();
   }
 };
@@ -612,6 +615,34 @@ function askClaude(){
   if(!navigator.clipboard){show(false);return;}
   navigator.clipboard.writeText(text).then(function(){show(true);},function(){show(false);});
 }
+/* The chat link is personal, so it lives on the phone only. A link cannot fill in an existing chat: the text goes through the clipboard. */
+function chatLink(){try{return localStorage.getItem("gym.chat")||"";}catch(x){return "";}}
+function parseChat(v){
+  var m=/^(?:https:\/\/)?(?:www\.)?claude\.ai\/(chat|code)\/([A-Za-z0-9_-]{8,})\/?(?:[?#].*)?$/.exec(String(v).trim());
+  if(!m) return "";
+  return m[1]==="code"?"claude://code/"+m[2]:"https://claude.ai/chat/"+m[2];
+}
+function chatSheet(){
+  var cur=chatLink();
+  openSheet('<h2>'+L("Gym chat in Claude","Чат Gym в Claude")+'</h2><label>'+L("Chat link","Ссылка на чат")+'<input id="clink" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://claude.ai/chat/…" value="'+esc(cur.replace("claude://","https://claude.ai/"))+'"></label>'+
+    '<p class="mute" id="cerr">'+L("Open claude.ai in Safari, open the Gym chat and copy the address. It stays on this phone only.","Открой claude.ai в Safari, зайди в чат Gym и скопируй адрес. Он хранится только на этом телефоне.")+'</p>'+
+    '<button class="big" data-s="ok">'+L("Save","Сохранить")+'</button>'+(cur?'<button class="danger" data-s="off">'+L("Remove link","Убрать ссылку")+'</button>':"")+cancelBtn(),{
+    ok:function(){
+      var link=parseChat($("#clink").value);
+      if(!link){$("#cerr").textContent=L("This is not a chat link. It looks like https://claude.ai/chat/…","Это не ссылка на чат. Она выглядит так: https://claude.ai/chat/…");return;}
+      try{localStorage.setItem("gym.chat",link);}catch(x){}
+      closeSheet();render();
+    },
+    off:function(){try{localStorage.removeItem("gym.chat");}catch(x){}closeSheet();render();}
+  });
+}
+/* Runs on the tap that also follows the link, so there is no preventDefault. */
+function toChat(btn){
+  var text=L("I finished my workout","Закончил тренировку")+"\n\n"+workoutText(byId(ui.id));
+  var no=function(){textSheet(L("Select and copy","Выдели и скопируй"),text);};
+  if(!navigator.clipboard){no();return;}
+  navigator.clipboard.writeText(text).then(function(){btn.textContent=L("Copied, paste it","Скопировано, вставь");},no);
+}
 function exportFile(btn){
   var q=function(v){v=String(v==null?"":v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};
   var sep=L(",",";");
@@ -699,6 +730,8 @@ app.addEventListener("click",function(ev){
     P.days.forEach(function(x,i){x.wd=i===cur?n:all[i]===n?was:all[i];});pickedDay=null;put("meta/plan",P);render();}
   else if(a==="pedit") planSheet(n);
   else if(a==="sync") syncSheet();
+  else if(a==="chatcfg") chatSheet();
+  else if(a==="tochat") toChat(b);
   else if(a==="padd") planSheet(null);
   else if(a==="pup"||a==="pdown") editPlan(function(l){var j=a==="pup"?n-1:n+1;var t=l[n];l[n]=l[j];l[j]=t;});
 });
