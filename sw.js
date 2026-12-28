@@ -1,5 +1,5 @@
 /* The app opens offline: serve the cached copy, fetch updates in the background. */
-var CACHE = "gym-v6";
+var CACHE = "gym-v7";
 var SHELL = ["./", "index.html", "store.js", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 
 self.addEventListener("install", function (e) {

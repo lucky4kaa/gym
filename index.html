@@ -451,7 +451,7 @@ var screens={
     var body='<div class="col"><h1>'+L("History","История")+'</h1>'+(a?'<button class="item" data-act="resume"><span>'+L("Workout in progress: ","Идёт тренировка: ")+dayName(a.day)+'</span><span class="tag">'+L("Open","Открыть")+'</span></button>':"")+
       (list.length?list.map(function(w){var n=w.exercises.reduce(function(t,e){return t+e.sets.length;},0);
         return '<button class="item" data-act="open" data-v="'+esc(w.id)+'"><b>'+fullDate(w.date)+'</b><span style="text-align:right">'+dayName(w.day)+'<br><span class="mute">'+L("sets: ","подходов: ")+n+'</span></span></button>';}).join(""):'<p class="mute">'+(loaded?L("Finished workouts will appear here.","Здесь появятся завершённые тренировки."):L("Loading…","Загружаю…"))+'</p>')+'</div>';
-    return page(body,list.length?'<div class="col"><button class="big" data-act="ask">'+L("Ask Claude","Спросить Claude")+'</button><button class="ghost" data-act="export">'+L("Export to file","Экспорт в файл")+'</button></div>':"")+navHtml();
+    return page(body,list.length?'<div class="col">'+chatButton(L("Ask Claude","Спросить Claude"))+'<button class="ghost" data-act="export">'+L("Export to file","Экспорт в файл")+'</button></div>':"")+navHtml();
   },
   detail:function(){
     var w=byId(ui.id);
@@ -463,9 +463,7 @@ var screens={
         '<div class="row"><button class="grow" data-act="hadd" data-v="'+i+'">'+L("+ set","+ подход")+'</button></div>'+
         '<input id="hn'+i+'" data-note="'+i+'" placeholder="'+L("Note","Заметка")+'" value="'+esc(e.note)+'" style="margin-top:6px"></section>';}).join("")+
       '<button class="danger" data-act="hremove">'+L("Delete workout","Удалить тренировку")+'</button></div>';
-    var link=chatLink(), label=L("To Gym chat","В чат Gym");
-    var toChat=link?'<a class="big" href="'+esc(link)+'" target="_blank" rel="noopener" data-act="tochat">'+label+'</a>':'<button class="big" data-act="chatcfg">'+label+'</button>';
-    return page(body,'<div class="col">'+toChat+'<button class="ghost" data-act="copy">'+L("Copy workout","Скопировать тренировку")+'</button></div>')+navHtml();
+    return page(body,'<div class="col">'+chatButton(L("To Gym chat","В чат Gym"))+'<button class="ghost" data-act="copy">'+L("Copy workout","Скопировать тренировку")+'</button></div>')+navHtml();
   },
   progress:function(){
     var list=doneList().slice().reverse(), names=[];
@@ -599,22 +597,6 @@ function copy(text,btn){
   if(!navigator.clipboard){no();return;}
   navigator.clipboard.writeText(text).then(function(){btn.textContent=L("Copied","Скопировано");},no);
 }
-/* No API key and nothing in the link: the log goes through the clipboard or the share sheet. */
-function askClaude(){
-  var text=L("My workout log (weight in kg × reps), oldest first:","Мой дневник тренировок (вес в кг × повторы), от старых к новым:")+"\n\n"+
-    doneList().slice().reverse().map(workoutText).join("\n\n")+"\n\n"+L("My question: ","Мой вопрос: ");
-  var show=function(copied){
-    openSheet('<h2>'+(copied?L("Workouts copied","Тренировки скопированы"):L("Select and copy","Выдели и скопируй"))+'</h2><p class="mute">'+L("Open Claude, paste into a new chat and write your question.","Открой Claude, вставь в новый чат и напиши вопрос.")+'</p>'+
-      (copied?"":'<textarea id="out" readonly style="min-height:200px">'+esc(text)+'</textarea>')+
-      '<a class="big" href="https://claude.ai/new" target="_blank" rel="noopener">'+L("Open Claude","Открыть Claude")+'</a>'+
-      (navigator.share?'<button class="ghost" data-s="share">'+L("Share and pick Claude","Поделиться и выбрать Claude")+'</button>':"")+
-      '<button class="ghost" data-s="close">'+L("Close","Закрыть")+'</button>',
-      {share:function(){navigator.share({text:text}).catch(function(){});}});
-    if(!copied)$("#out").select();
-  };
-  if(!navigator.clipboard){show(false);return;}
-  navigator.clipboard.writeText(text).then(function(){show(true);},function(){show(false);});
-}
 /* The chat link is personal, so it lives on the phone only. A link cannot fill in an existing chat: the text goes through the clipboard. */
 function chatLink(){try{return localStorage.getItem("gym.chat")||"";}catch(x){return "";}}
 function parseChat(v){
@@ -636,9 +618,14 @@ function chatSheet(){
     off:function(){try{localStorage.removeItem("gym.chat");}catch(x){}closeSheet();render();}
   });
 }
+/* A link to the saved chat; until a link is saved, a button that asks for it. */
+function chatButton(label){
+  var link=chatLink();
+  return link?'<a class="big" href="'+esc(link)+'" target="_blank" rel="noopener" data-act="tochat">'+label+'</a>':'<button class="big" data-act="chatcfg">'+label+'</button>';
+}
 /* Runs on the tap that also follows the link, so there is no preventDefault. */
 function toChat(btn){
-  var text=L("I finished my workout","Закончил тренировку")+"\n\n"+workoutText(byId(ui.id));
+  var text=L("I finished my workout","Закончил тренировку");
   var no=function(){textSheet(L("Select and copy","Выдели и скопируй"),text);};
   if(!navigator.clipboard){no();return;}
   navigator.clipboard.writeText(text).then(function(){btn.textContent=L("Copied, paste it","Скопировано, вставь");},no);
@@ -720,7 +707,6 @@ app.addEventListener("click",function(ev){
   else if(a==="open") go("detail",{id:v});
   else if(a==="copy") copy(workoutText(byId(ui.id)),b);
   else if(a==="export") exportFile(b);
-  else if(a==="ask") askClaude();
   else if(a==="hadd"){editDetail(function(w){var e=w.exercises[n],l=e.sets[e.sets.length-1];e.sets.push({w:l?l.w:0,r:l?l.r:e.min,done:true});});render();}
   else if(a==="hdel"){var ei=Number(b.dataset.i);confirmSheet(L("Delete set "+(n+1)+"?","Удалить подход "+(n+1)+"?"),L("Delete","Удалить"),function(){editDetail(function(w){w.exercises[ei].sets.splice(n,1);if(!w.exercises[ei].sets.length&&!w.exercises[ei].note)w.exercises.splice(ei,1);});render();});}
   else if(a==="hremove") confirmSheet(L("Delete this workout for good?","Удалить тренировку без возможности вернуть?"),L("Delete","Удалить"),function(){put("workouts/"+ui.id,null);go("history");});
