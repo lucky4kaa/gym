@@ -52,6 +52,7 @@ h2{font:800 19px/1.25 var(--body);text-wrap:balance}
 .col{display:flex;flex-direction:column;gap:10px}
 .big{width:100%;min-height:64px;font:800 26px var(--num);text-transform:uppercase;letter-spacing:.04em;background:var(--accent);color:var(--ink);border-radius:18px}
 .ghost{background:transparent;border:1px solid var(--line)}
+a.big{display:flex;flex:none;align-items:center;justify-content:center;text-decoration:none}
 .danger{background:transparent;border:1px solid #7c2d37;color:#ff8b96}
 .card{background:var(--card);border-radius:20px;padding:16px;border:2px solid transparent}
 nav{flex:none;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
@@ -450,7 +451,7 @@ var screens={
     var body='<div class="col"><h1>'+L("History","История")+'</h1>'+(a?'<button class="item" data-act="resume"><span>'+L("Workout in progress: ","Идёт тренировка: ")+dayName(a.day)+'</span><span class="tag">'+L("Open","Открыть")+'</span></button>':"")+
       (list.length?list.map(function(w){var n=w.exercises.reduce(function(t,e){return t+e.sets.length;},0);
         return '<button class="item" data-act="open" data-v="'+esc(w.id)+'"><b>'+fullDate(w.date)+'</b><span style="text-align:right">'+dayName(w.day)+'<br><span class="mute">'+L("sets: ","подходов: ")+n+'</span></span></button>';}).join(""):'<p class="mute">'+(loaded?L("Finished workouts will appear here.","Здесь появятся завершённые тренировки."):L("Loading…","Загружаю…"))+'</p>')+'</div>';
-    return page(body,list.length?'<button class="big ghost" style="color:var(--text)" data-act="export">'+L("Export to file","Экспорт в файл")+'</button>':"")+navHtml();
+    return page(body,list.length?'<div class="col"><button class="big" data-act="ask">'+L("Ask Claude","Спросить Claude")+'</button><button class="ghost" data-act="export">'+L("Export to file","Экспорт в файл")+'</button></div>':"")+navHtml();
   },
   detail:function(){
     var w=byId(ui.id);
@@ -595,6 +596,22 @@ function copy(text,btn){
   if(!navigator.clipboard){no();return;}
   navigator.clipboard.writeText(text).then(function(){btn.textContent=L("Copied","Скопировано");},no);
 }
+/* No API key and nothing in the link: the log goes through the clipboard or the share sheet. */
+function askClaude(){
+  var text=L("My workout log (weight in kg × reps), oldest first:","Мой дневник тренировок (вес в кг × повторы), от старых к новым:")+"\n\n"+
+    doneList().slice().reverse().map(workoutText).join("\n\n")+"\n\n"+L("My question: ","Мой вопрос: ");
+  var show=function(copied){
+    openSheet('<h2>'+(copied?L("Workouts copied","Тренировки скопированы"):L("Select and copy","Выдели и скопируй"))+'</h2><p class="mute">'+L("Open Claude, paste into a new chat and write your question.","Открой Claude, вставь в новый чат и напиши вопрос.")+'</p>'+
+      (copied?"":'<textarea id="out" readonly style="min-height:200px">'+esc(text)+'</textarea>')+
+      '<a class="big" href="https://claude.ai/new" target="_blank" rel="noopener">'+L("Open Claude","Открыть Claude")+'</a>'+
+      (navigator.share?'<button class="ghost" data-s="share">'+L("Share and pick Claude","Поделиться и выбрать Claude")+'</button>':"")+
+      '<button class="ghost" data-s="close">'+L("Close","Закрыть")+'</button>',
+      {share:function(){navigator.share({text:text}).catch(function(){});}});
+    if(!copied)$("#out").select();
+  };
+  if(!navigator.clipboard){show(false);return;}
+  navigator.clipboard.writeText(text).then(function(){show(true);},function(){show(false);});
+}
 function exportFile(btn){
   var q=function(v){v=String(v==null?"":v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};
   var sep=L(",",";");
@@ -672,6 +689,7 @@ app.addEventListener("click",function(ev){
   else if(a==="open") go("detail",{id:v});
   else if(a==="copy") copy(workoutText(byId(ui.id)),b);
   else if(a==="export") exportFile(b);
+  else if(a==="ask") askClaude();
   else if(a==="hadd"){editDetail(function(w){var e=w.exercises[n],l=e.sets[e.sets.length-1];e.sets.push({w:l?l.w:0,r:l?l.r:e.min,done:true});});render();}
   else if(a==="hdel"){var ei=Number(b.dataset.i);confirmSheet(L("Delete set "+(n+1)+"?","Удалить подход "+(n+1)+"?"),L("Delete","Удалить"),function(){editDetail(function(w){w.exercises[ei].sets.splice(n,1);if(!w.exercises[ei].sets.length&&!w.exercises[ei].note)w.exercises.splice(ei,1);});render();});}
   else if(a==="hremove") confirmSheet(L("Delete this workout for good?","Удалить тренировку без возможности вернуть?"),L("Delete","Удалить"),function(){put("workouts/"+ui.id,null);go("history");});
