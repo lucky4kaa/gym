@@ -7,6 +7,11 @@
   var state = { docs: {}, gone: {} };
   var subs = [];
 
+  /* ---------- язык: английский по умолчанию ---------- */
+  window.LANG = function () { try { return localStorage.getItem("gym.lang") === "ru" ? "ru" : "en"; } catch (e) { return "en"; } };
+  window.L = function (en, ru) { return window.LANG() === "ru" ? ru : en; };
+  document.documentElement.lang = window.LANG();
+
   function copy(o) { return o === undefined ? undefined : JSON.parse(JSON.stringify(o)); }
 
   /* ---------- телефон ---------- */
@@ -102,10 +107,11 @@
   function config() {
     try { return JSON.parse(localStorage.getItem("gym.sync")); } catch (e) { return null; }
   }
-  var timer = null, running = null, again = false, note = "", failed = false;
+  var timer = null, running = null, again = false, note = null, failed = false;
 
-  function report(text, isError) {
-    note = text; failed = !!isError;
+  function said() { return note ? L(note[0], note[1]) : ""; }
+  function report(en, ru, isError) {
+    note = en ? [en, ru] : null; failed = !!isError;
     if (window.gymSync.onchange) window.gymSync.onchange();
   }
   function call(cfg, path, opts) {
@@ -192,18 +198,20 @@
     var cfg = config();
     if (!cfg) return Promise.resolve();
     if (running) { again = true; return running; }
-    report("Отправляю копию…");
+    report("Saving backup…", "Отправляю копию…");
     running = once(cfg, 0).then(function () {
       running = null;
       var t = new Date();
-      report("Копия в GitHub сохранена в " + ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2));
+      var hm = ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2);
+      report("Backed up to GitHub at " + hm, "Копия в GitHub сохранена в " + hm);
       if (again) { again = false; later(1000); }
     }, function (e) {
       running = null; again = false;
       var denied = e.status === 401 || e.status === 403 || e.status === 404;
-      report(denied ? "GitHub не принял токен. Настрой копию заново."
-        : e.message === "bad file" ? "Файл копии в GitHub повреждён, не трогаю его."
-        : "Копия не отправлена. Тренировки на телефоне, повторю позже.", true);
+      var msg = denied ? ["GitHub rejected the token. Set up the backup again.", "GitHub не принял токен. Настрой копию заново."]
+        : e.message === "bad file" ? ["The backup file on GitHub is damaged. Leaving it as is.", "Файл копии в GitHub повреждён, не трогаю его."]
+        : ["Backup not sent. Workouts are on the phone, will retry.", "Копия не отправлена. Тренировки на телефоне, повторю позже."];
+      report(msg[0], msg[1], true);
       if (!denied) later(30000);
       throw e;
     });
@@ -215,22 +223,22 @@
   window.gymSync = {
     onchange: null,
     repo: function () { var c = config(); return c ? c.repo : ""; },
-    status: function () { return note || (config() ? "Копия в GitHub подключена" : "Копия не подключена: история только на этом телефоне"); },
-    warning: function () { return !config() ? "Копия истории не подключена" : failed ? note : ""; },
+    status: function () { return said() || (config() ? L("GitHub backup is on", "Копия в GitHub подключена") : L("Backup is off: history is only on this phone", "Копия не подключена: история только на этом телефоне")); },
+    warning: function () { return !config() ? L("History backup is off", "Копия истории не подключена") : failed ? said() : ""; },
     /* Подключаемся только к закрытому репозиторию. */
     connect: function (repo, token) {
       var cfg = { repo: repo.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/+$/, ""), token: token.trim() };
-      if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo) || !cfg.token) return Promise.reject(new Error("Заполни оба поля: имя/репозиторий и токен."));
+      if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo) || !cfg.token) return Promise.reject(new Error(L("Fill in both fields: name/repository and token.", "Заполни оба поля: имя/репозиторий и токен.")));
       return call(cfg, "").then(function (res) {
-        if (!res.ok) throw new Error("GitHub не открыл этот репозиторий. Проверь название и токен.");
+        if (!res.ok) throw new Error(L("GitHub could not open this repository. Check the name and token.", "GitHub не открыл этот репозиторий. Проверь название и токен."));
         return res.json();
-      }, function () { throw new Error("Нет связи с GitHub."); }).then(function (info) {
-        if (!info.private) throw new Error("Этот репозиторий открытый. Выбери закрытый (Private).");
+      }, function () { throw new Error(L("Cannot reach GitHub.", "Нет связи с GitHub.")); }).then(function (info) {
+        if (!info.private) throw new Error(L("This repository is public. Choose a private one.", "Этот репозиторий открытый. Выбери закрытый (Private)."));
         localStorage.setItem("gym.sync", JSON.stringify(cfg));
-        return sync().catch(function () { throw new Error(note); });
+        return sync().catch(function () { throw new Error(said()); });
       });
     },
-    disconnect: function () { localStorage.removeItem("gym.sync"); clearTimeout(timer); report(""); }
+    disconnect: function () { localStorage.removeItem("gym.sync"); clearTimeout(timer); report(); }
   };
 
   window.addEventListener("online", quiet);
