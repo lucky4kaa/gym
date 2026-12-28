@@ -1,5 +1,5 @@
 /* Приложение открывается без интернета: отдаём сохранённое, обновление подтягиваем фоном. */
-var CACHE = "gym-v2";
+var CACHE = "gym-v3";
 var SHELL = ["./", "index.html", "store.js", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 
 self.addEventListener("install", function (e) {

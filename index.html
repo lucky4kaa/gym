@@ -26,6 +26,12 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 /* прокрутка пальцем и колесом остаётся, полосу не показываем */
 main,textarea,#sheet>div{scrollbar-width:none}
 main::-webkit-scrollbar,textarea::-webkit-scrollbar,#sheet>div::-webkit-scrollbar{display:none}
+/* только вертикальное движение: без боковой прокрутки и увеличения */
+html,body{touch-action:pan-y;overscroll-behavior:none}
+main,#sheet>div,textarea{overflow-x:hidden;touch-action:pan-y;overscroll-behavior:contain}
+button,input,select,textarea{max-width:100%}
+input[type="date"]{-webkit-appearance:none;appearance:none;display:block;min-height:48px;text-align:left}
+input[type="date"]::-webkit-date-and-time-value{text-align:left}
 #app{height:100%;display:flex;flex-direction:column;max-width:520px;margin:0 auto;
   padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 24px}
@@ -697,6 +703,9 @@ app.addEventListener("change",function(ev){
   if(t.id==="exsel"){ui.name=t.value;ui.pt=null;ls("ui",ui);t.blur();render();}
   else if(t.id==="wdate"&&/^\d{4}-\d\d-\d\d$/.test(t.value)) editDetail(function(w){w.date=t.value;});
 });
+
+/* Safari на iPhone не слушается запрета увеличения в viewport */
+["gesturestart","gesturechange"].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault();},{passive:false});});
 
 render();
 connect();
