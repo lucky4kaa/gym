@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Gym">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Sofia+Sans+Extra+Condensed:wght@600;800&display=swap">
 <style>
-/* Одна тёмная тема. Макет: прокручиваемый экран + действия внизу под большим пальцем */
+/* One dark theme. Layout: a scrolling screen with the actions at the bottom, under the thumb */
 :root{
   --bg:#0d1015; --card:#171b23; --raise:#222834; --line:#2b3240;
   --text:#f2f4f8; --mute:#8b94a7; --accent:#ff6b2c; --ink:#170a03;
@@ -23,10 +23,10 @@
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:500 16px/1.35 var(--body);-webkit-text-size-adjust:100%}
-/* прокрутка пальцем и колесом остаётся, полосу не показываем */
+/* finger and wheel scrolling stay, the scrollbar is hidden */
 main,textarea,#sheet>div{scrollbar-width:none}
 main::-webkit-scrollbar,textarea::-webkit-scrollbar,#sheet>div::-webkit-scrollbar{display:none}
-/* только вертикальное движение: без боковой прокрутки и увеличения */
+/* vertical movement only: no sideways scrolling, no zoom */
 html,body{touch-action:pan-y;overscroll-behavior:none}
 main,#sheet>div,textarea{overflow-x:hidden;touch-action:pan-y;overscroll-behavior:contain}
 button,input,select,textarea{max-width:100%}
@@ -170,19 +170,19 @@ var MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","D
 function short(iso){var p=String(iso).split("-");return L(+p[2]+" "+MONTHS[p[1]-1],p[2]+"."+p[1]);}
 function fullDate(iso){var y=String(iso).split("-")[0];return short(iso)+L(" ",".")+y;}
 function dayName(n){return L("Day ","День ")+n;}
-/* В данных названия всегда английские, перевод только на экране. */
+/* Stored names are always English, translation happens on screen only. */
 var EX_RU={"Barbell Back Squat":"Приседания со штангой","Barbell Bench Press":"Жим штанги лёжа","Incline Barbell Bench Press":"Жим штанги на наклонной","Seated Cable Row":"Тяга нижнего блока сидя","Dumbbell Lateral Raise":"Махи гантелями в стороны","Cable Tricep Pushdown":"Разгибание рук на блоке","Standing Calf Raise":"Подъёмы на носки стоя","Back Extension":"Гиперэкстензия","Lat Pulldown":"Тяга верхнего блока","Incline Dumbbell Press":"Жим гантелей на наклонной","Reverse Pec Deck":"Обратная «бабочка»","Dumbbell Bicep Curl":"Сгибание рук с гантелями","Overhead Cable Tricep Extension":"Разгибание из-за головы на блоке","Leg Press":"Жим ногами","Single Arm Dumbbell Row":"Тяга гантели одной рукой","Leg Curl":"Сгибание ног","Cable Bicep Curl":"Сгибание рук на блоке","Cable Crunch":"Скручивания на блоке"};
 function exName(n){return L(n,EX_RU[n]||n);}
 function canon(s){var t=s.trim().toLowerCase();for(var k in EX_RU)if(k.toLowerCase()===t||EX_RU[k].toLowerCase()===t)return k;return s.trim();}
 function setText(s){return fmt(s.w||0)+"×"+(s.r==null?"–":s.r);}
 function step(name){return /barbell|leg press/i.test(name)?2.5:1;}
-/* n цветных делений = n подходов, дальше «по 6–8 раз» */
+/* n coloured pips = n sets, followed by "6–8 reps" */
 function dose(n,e){
   var reps=e.min+(e.max>e.min?"–"+e.max:""), word=L("reps",e.max%10>1&&e.max%10<5&&(e.max<12||e.max>14)?"раза":"раз"), arm=e.perArm?L(" per arm"," на руку"):"";
   var pips="";for(var i=0;i<n;i++)pips+="<i></i>";
   return '<span class="dose" role="img" aria-label="'+L("Sets: "+n+", ","Подходов: "+n+", по ")+reps+' '+word+arm+'"><span class="pips">'+pips+'</span>'+L("","по ")+'<b>'+reps+'</b> '+word+arm+'</span>';
 }
-/* ---------- картинки ---------- */
+/* ---------- pictures ---------- */
 var H=function(x,y){return '<circle class="h" cx="'+x+'" cy="'+y+'" r="5.5"/>';};
 var B=function(d){return '<path class="b" d="'+d+'"/>';}, E=function(d){return '<path class="e" d="'+d+'"/>';}, W=function(d){return '<path class="w" d="'+d+'"/>';};
 var PLATE=function(x,y){return '<circle class="w" cx="'+x+'" cy="'+y+'" r="8"/><circle cx="'+x+'" cy="'+y+'" r="2" fill="#ff6b2c"/>';};
@@ -229,9 +229,9 @@ function picKey(name){
   return "other";
 }
 function pic(name){return '<svg class="pic" viewBox="0 0 64 64" aria-hidden="true">'+PICS[picKey(name)]+'</svg>';}
-/* ---------- конец картинок ---------- */
+/* ---------- end of pictures ---------- */
 
-/* ---------- хранение ---------- */
+/* ---------- storage ---------- */
 var db=null, server={}, older={}, loaded=false, planLoaded=false, problem="", outbox=ls("outbox")||{}, busy={}, timers={}, denied=false;
 function view(path){var o=outbox[path];return o?o.data:(server[path]||older[path]||null);}
 function workouts(){
@@ -312,16 +312,16 @@ function loadOlder(before){
   },function(){problem=L("Older history did not load fully.","Старая история загрузилась не полностью.");status();});
 }
 
-/* ---------- логика ---------- */
+/* ---------- logic ---------- */
 var ui=ls("ui")||{screen:"home"}, pickedDay=null;
 function go(screen,extra){ui=Object.assign({screen:screen},extra||{});ls("ui",ui);var m=$("main");if(m)m.scrollTop=0;render();if($("main"))$("main").scrollTop=0;}
-/* ---------- расписание ---------- */
+/* ---------- schedule ---------- */
 var WD={en:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],ru:["Вс","Пн","Вт","Ср","Чт","Пт","Сб"]};
 var WHEN={en:["on Sunday","on Monday","on Tuesday","on Wednesday","on Thursday","on Friday","on Saturday"],ru:["в воскресенье","в понедельник","во вторник","в среду","в четверг","в пятницу","в субботу"]};
 function weekday(days,i){return days[i].wd!=null?days[i].wd:[1,3,5][i%3];}
 function iso(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
-/* Ближайшая тренировка по дням недели. Пропущенные не переносятся.
-   Слот закрыт, если в этот день уже была тренировка или этот Day сделан заранее (до 3 дней). */
+/* Next workout by weekday. Missed ones are not carried over.
+   A slot is closed if there was a workout that day or this Day was done early (up to 3 days). */
 function nextSlot(days,done,now){
   for(var k=0;k<15;k++){
     var d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+k), date=iso(d);
@@ -334,7 +334,7 @@ function nextSlot(days,done,now){
   }
   return {day:1,off:null};
 }
-/* ---------- конец расписания ---------- */
+/* ---------- end of schedule ---------- */
 function previous(name,min,max,skipId){
   var any=null;
   var list=doneList();
@@ -387,7 +387,7 @@ function toggle(c,idx){
   ls("ui",ui);save(c.w);render();
 }
 
-/* ---------- таймер ---------- */
+/* ---------- timer ---------- */
 var restEnd=ls("rest")||0;
 function setRest(sec){restEnd=sec?Date.now()+sec*1000:0;ls("rest",restEnd||null);}
 function tick(){
@@ -404,7 +404,7 @@ document.addEventListener("visibilitychange",function(){if(document.hidden)flush
 window.addEventListener("online",function(){flushAll();});
 window.addEventListener("pagehide",flushAll);
 
-/* ---------- экраны ---------- */
+/* ---------- screens ---------- */
 function navHtml(){
   return '<nav>'+[["home",L("Home","Главная")],["history",L("History","История")],["progress",L("Progress","Прогресс")],["plan",L("Plan","План")]].map(function(t){
     var on=ui.screen===t[0]||(ui.screen==="detail"&&t[0]==="history");
@@ -514,7 +514,7 @@ function chart(pts,val,sel){
   return s+'</svg>';
 }
 
-/* ---------- отрисовка ---------- */
+/* ---------- render ---------- */
 var pending=false;
 function typing(){var a=document.activeElement;return a&&app.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName);}
 function render(fromData){
@@ -530,7 +530,7 @@ document.addEventListener("focusout",function(){if(pending)setTimeout(function()
 document.addEventListener("focusin",function(e){var t=e.target;if(t.tagName==="INPUT"&&t.inputMode)setTimeout(function(){try{t.setSelectionRange(0,t.value.length);}catch(x){}},0);});
 document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.tagName==="INPUT")e.target.blur();});
 
-/* ---------- окна ---------- */
+/* ---------- sheets ---------- */
 var sheetActions={};
 function openSheet(html,actions){sheet.firstElementChild.innerHTML=html;sheetActions=actions||{};sheet.hidden=false;sheet.firstElementChild.scrollTop=0;}
 function closeSheet(){sheet.hidden=true;sheet.firstElementChild.innerHTML="";}
@@ -639,7 +639,7 @@ function syncSheet(){
 }
 gymSync.onchange=function(){var s=$("#syncst"),w=$("#syncwarn");if(s)s.textContent=gymSync.status();if(w)w.textContent=gymSync.warning();};
 
-/* ---------- действия ---------- */
+/* ---------- actions ---------- */
 function editDetail(fn,delay){var w=clone(byId(ui.id));fn(w);save(w,delay);}
 app.addEventListener("click",function(ev){
   var b=ev.target.closest("[data-act]"); if(!b) return;
@@ -704,7 +704,7 @@ app.addEventListener("change",function(ev){
   else if(t.id==="wdate"&&/^\d{4}-\d\d-\d\d$/.test(t.value)) editDetail(function(w){w.date=t.value;});
 });
 
-/* Safari на iPhone не слушается запрета увеличения в viewport */
+/* Safari on iPhone ignores the viewport zoom restriction */
 ["gesturestart","gesturechange"].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault();},{passive:false});});
 
 render();

@@ -1,5 +1,5 @@
-/* Приложение открывается без интернета: отдаём сохранённое, обновление подтягиваем фоном. */
-var CACHE = "gym-v3";
+/* The app opens offline: serve the cached copy, fetch updates in the background. */
+var CACHE = "gym-v4";
 var SHELL = ["./", "index.html", "store.js", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 
 self.addEventListener("install", function (e) {
@@ -13,7 +13,7 @@ self.addEventListener("activate", function (e) {
 self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
   var font = /^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
-  /* Запросы к GitHub не кешируем и не перехватываем. */
+  /* GitHub requests are neither cached nor intercepted. */
   if (e.request.method !== "GET" || (url.origin !== location.origin && !font)) return;
   e.respondWith(caches.open(CACHE).then(function (cache) {
     return cache.match(e.request, { ignoreSearch: !font }).then(function (hit) {

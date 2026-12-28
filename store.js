@@ -1,20 +1,20 @@
-/* Хранение для установленного приложения.
-   Всё пишется сразу в IndexedDB на телефоне, копия уходит в файл data.json
-   в личном репозитории GitHub. Приложение видит тот же интерфейс db, что и раньше. */
+/* Storage for the installed app.
+   Everything is written to IndexedDB on the phone at once; a copy goes to data.json
+   in a private GitHub repository. The app sees the same db interface as before. */
 (function () {
   "use strict";
   var API = "https://api.github.com";
   var state = { docs: {}, gone: {} };
   var subs = [];
 
-  /* ---------- язык: английский по умолчанию ---------- */
+  /* ---------- language: English by default ---------- */
   window.LANG = function () { try { return localStorage.getItem("gym.lang") === "ru" ? "ru" : "en"; } catch (e) { return "en"; } };
   window.L = function (en, ru) { return window.LANG() === "ru" ? ru : en; };
   document.documentElement.lang = window.LANG();
 
   function copy(o) { return o === undefined ? undefined : JSON.parse(JSON.stringify(o)); }
 
-  /* ---------- телефон ---------- */
+  /* ---------- phone ---------- */
   var idb = new Promise(function (ok, no) {
     var r = indexedDB.open("gym", 1);
     r.onupgradeneeded = function () { r.result.createObjectStore("kv"); };
@@ -48,7 +48,7 @@
     }).then(function () { notify(); later(4000); });
   }
 
-  /* ---------- тот же интерфейс, что у базы артефакта ---------- */
+  /* ---------- same interface as the artifact database ---------- */
   function subscribe(fire, error) {
     subs.push(fire);
     ready.then(fire, error);
@@ -103,7 +103,7 @@
     use: function (n) { return Promise.resolve(n === "db" ? db : n === "downloads" ? downloads : null); }
   };
 
-  /* ---------- копия в GitHub ---------- */
+  /* ---------- GitHub backup ---------- */
   function config() {
     try { return JSON.parse(localStorage.getItem("gym.sync")); } catch (e) { return null; }
   }
@@ -137,7 +137,7 @@
     return new TextDecoder().decode(Uint8Array.from(s, function (c) { return c.charCodeAt(0); }));
   }
 
-  /* Для каждой записи побеждает самое позднее изменение, удаление тоже изменение. */
+  /* For each record the latest change wins; a deletion is a change too. */
   function merge(a, b) {
     var out = { docs: {}, gone: {} }, keys = {};
     [a.docs, a.gone, b.docs, b.gone].forEach(function (m) { Object.keys(m).forEach(function (k) { keys[k] = 1; }); });
@@ -182,7 +182,7 @@
       var local = stable(merged) === stable(state) ? Promise.resolve() : (state = merged, persist().then(notify));
       return local.then(function () {
         if (stable(merged) === stable(remote.data)) return;
-        var body = { message: "Тренировки", content: toBase64(JSON.stringify(merged)) };
+        var body = { message: "Workouts", content: toBase64(JSON.stringify(merged)) };
         if (remote.sha) body.sha = remote.sha;
         return call(cfg, "/contents/data.json", { method: "PUT", body: JSON.stringify(body) }).then(function (res) {
           if (res.ok) return;
@@ -225,7 +225,7 @@
     repo: function () { var c = config(); return c ? c.repo : ""; },
     status: function () { return said() || (config() ? L("GitHub backup is on", "Копия в GitHub подключена") : L("Backup is off: history is only on this phone", "Копия не подключена: история только на этом телефоне")); },
     warning: function () { return !config() ? L("History backup is off", "Копия истории не подключена") : failed ? said() : ""; },
-    /* Подключаемся только к закрытому репозиторию. */
+    /* Connect to private repositories only. */
     connect: function (repo, token) {
       var cfg = { repo: repo.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/+$/, ""), token: token.trim() };
       if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo) || !cfg.token) return Promise.reject(new Error(L("Fill in both fields: name/repository and token.", "Заполни оба поля: имя/репозиторий и токен.")));
