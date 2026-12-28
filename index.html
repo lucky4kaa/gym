@@ -463,7 +463,7 @@ var screens={
         '<div class="row"><button class="grow" data-act="hadd" data-v="'+i+'">'+L("+ set","+ подход")+'</button></div>'+
         '<input id="hn'+i+'" data-note="'+i+'" placeholder="'+L("Note","Заметка")+'" value="'+esc(e.note)+'" style="margin-top:6px"></section>';}).join("")+
       '<button class="danger" data-act="hremove">'+L("Delete workout","Удалить тренировку")+'</button></div>';
-    return page(body,'<div class="col">'+chatButton(L("To Gym chat","В чат Gym"))+'<button class="ghost" data-act="copy">'+L("Copy workout","Скопировать тренировку")+'</button></div>')+navHtml();
+    return page(body,'<div class="col">'+chatButton(L("To Gym chat","В чат Gym"),"tochat")+'<button class="ghost" data-act="copy">'+L("Copy workout","Скопировать тренировку")+'</button></div>')+navHtml();
   },
   progress:function(){
     var list=doneList().slice().reverse(), names=[];
@@ -618,10 +618,10 @@ function chatSheet(){
     off:function(){try{localStorage.removeItem("gym.chat");}catch(x){}closeSheet();render();}
   });
 }
-/* A link to the saved chat; until a link is saved, a button that asks for it. */
-function chatButton(label){
+/* A link to the saved chat; until a link is saved, a button that asks for it. act runs on the tap, without it the link only opens. */
+function chatButton(label,act){
   var link=chatLink();
-  return link?'<a class="big" href="'+esc(link)+'" target="_blank" rel="noopener" data-act="tochat">'+label+'</a>':'<button class="big" data-act="chatcfg">'+label+'</button>';
+  return link?'<a class="big" href="'+esc(link)+'" target="_blank" rel="noopener"'+(act?' data-act="'+act+'"':"")+'>'+label+'</a>':'<button class="big" data-act="chatcfg">'+label+'</button>';
 }
 /* Runs on the tap that also follows the link, so there is no preventDefault. */
 function toChat(btn){
