@@ -55,8 +55,8 @@ h2{font:800 19px/1.25 var(--body);text-wrap:balance}
 a.big{display:flex;flex:none;align-items:center;justify-content:center;text-decoration:none}
 .danger{background:transparent;border:1px solid #7c2d37;color:#ff8b96}
 .card{background:var(--card);border-radius:20px;padding:16px;border:2px solid transparent}
-nav{flex:none;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
-nav button{background:none;color:var(--mute);font-size:13px;min-height:52px;padding:0}
+nav{flex:none;display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+nav button{background:none;color:var(--mute);font-size:12px;min-height:52px;padding:0}
 nav button[aria-current="page"]{color:var(--accent)}
 .status{font-size:13px;color:var(--accent);padding:4px 16px;text-align:center}
 .status:empty{display:none}
@@ -135,6 +135,20 @@ header.bar{flex:none;padding:8px 16px 0;display:flex;flex-direction:column;gap:8
 .lang{display:flex;gap:4px}
 .lang button{min-height:40px;width:48px;padding:0;font-size:14px;color:var(--mute);border-radius:12px}
 .lang button.on{background:var(--text);color:var(--bg)}
+.coach{background:var(--card);border-left:3px solid var(--accent);border-radius:0 14px 14px 0;padding:10px 12px;font-size:15px;white-space:pre-line;overflow-wrap:anywhere}
+.coach b{display:block;font-size:13px;color:var(--accent)}
+.tip{font:500 13px/1.3 var(--body);color:var(--accent);overflow-wrap:anywhere}
+.skip{opacity:.5;text-decoration:line-through}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.cal span{font-size:12px;color:var(--mute);padding:4px 0}
+.cal button{min-height:50px;padding:0;background:var(--card);border:2px solid transparent;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 20px/1 var(--num)}
+.cal button.did{background:var(--accent);color:var(--ink)}
+.cal button.plan{border-color:var(--line)}
+.cal button.now{text-decoration:underline;text-underline-offset:3px}
+.cal button.on{border-color:var(--text)}
+.cal i{width:6px;height:6px;border-radius:50%}
+.cal i.dot{background:var(--accent)}
+.cal .did i.dot{background:var(--ink)}
 #sheet{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center;z-index:5}
 #sheet[hidden]{display:none}
 #sheet>div{width:100%;max-width:520px;max-height:88%;overflow-y:auto;background:var(--card);border-radius:24px 24px 0 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
@@ -301,6 +315,11 @@ function connect(){
       if(doc.exists) server["meta/plan"]=doc.data(); else delete server["meta/plan"];
       planLoaded=true;render(true);
     },fail);
+    db.collection("coach").onSnapshot(function(snap){
+      for(var k in server) if(k.indexOf("coach/")===0) delete server[k];
+      snap.docs.forEach(function(doc){server["coach/"+doc.id]=doc.data();});
+      render(true);
+    },fail);
     function fail(){clearTimeout(slow);problem=L("Could not read your data. Close and reopen the app.","Не получилось прочитать базу. Закрой и открой приложение.");render();}
   });
 }
@@ -336,6 +355,35 @@ function nextSlot(days,done,now){
   return {day:1,off:null};
 }
 /* ---------- end of schedule ---------- */
+/* ---------- one-off changes from Claude ----------
+   coach/<date>: {date, day?, note?, changes:[{name, skip?, sets?, min?, max?, w?, r?, replace?, tip?}]}
+   They never touch the plan. A record with a day is used for one finished workout of that Day,
+   from 3 days before its date to 6 days after, so it cannot leak into the next week. */
+function shift(date,n){var p=date.split("-");return iso(new Date(+p[0],p[1]-1,+p[2]+n));}
+function coachFor(day){
+  var now=today(), best=null, gap=function(c){return Math.abs(Date.parse(c.date)-Date.parse(now));};
+  for(var k in server){
+    var c=server[k];
+    if(k.indexOf("coach/")||!c||c.day!==day||now<shift(c.date,-3)||now>shift(c.date,6)) continue;
+    if(doneList().some(function(w){return w.coach===c.date;})) continue;
+    if(!best||gap(c)<gap(best)) best=c;
+  }
+  return best;
+}
+/* Exercises of the Day with the one-off changes applied; the plan itself stays as is. */
+function dayList(day){
+  var c=coachFor(day), changes=c&&c.changes||[];
+  return plan().days[day-1].exercises.map(function(p){
+    var h=changes.filter(function(x){return x.name===p.name;})[0], e=clone(p);
+    if(!h) return e;
+    ["sets","min","max","rest"].forEach(function(f){if(h[f]!=null)e[f]=h[f];});
+    if(h.replace){e.replaced=p.name;e.name=h.replace;}
+    e.skip=!!h.skip;e.tip=h.tip||"";e.w=h.w;e.r=h.r;
+    return e;
+  });
+}
+function coachNote(c){return c&&c.note?'<div class="coach"><b>'+L("From Claude","От Claude")+'</b>'+esc(c.note)+'</div>':"";}
+/* ---------- end of one-off changes ---------- */
 function previous(name,min,max,skipId){
   var any=null;
   var list=doneList();
@@ -355,14 +403,18 @@ function buildEx(p,skipId,count){
   var prev=previous(p.name,p.min,p.max,skipId), sets=[], n=count||p.sets;
   for(var i=0;i<n;i++){
     var s=prev&&prev.sets[Math.min(i,prev.sets.length-1)];
-    sets.push({w:s?s.w:null,r:s?s.r:p.min,done:false});
+    sets.push({w:p.w!=null?p.w:s?s.w:null,r:p.r!=null?p.r:s?s.r:p.min,done:false});
   }
-  return {name:p.name,target:p.sets,min:p.min,max:p.max,rest:p.rest,perArm:!!p.perArm,note:"",sets:sets};
+  var e={name:p.name,target:p.sets,min:p.min,max:p.max,rest:p.rest,perArm:!!p.perArm,note:"",sets:sets};
+  if(p.tip) e.tip=p.tip;
+  if(p.replaced) e.replaced=p.replaced;
+  return e;
 }
 function start(day){
   if(active()){resume();return;}
   var id=today()+"-day"+day+"-"+Date.now().toString(36);
-  var w={id:id,day:day,date:today(),startedAt:Date.now(),status:"active",exercises:plan().days[day-1].exercises.map(function(p){return buildEx(p,id);})};
+  var w={id:id,day:day,date:today(),startedAt:Date.now(),status:"active",exercises:dayList(day).filter(function(p){return !p.skip;}).map(function(p){return buildEx(p,id);})};
+  var c=coachFor(day); if(c) w.coach=c.date;
   setRest(0);save(w);go("workout",{ex:0});
 }
 function resume(){var w=active(),i=0;if(w)while(i<w.exercises.length-1&&w.exercises[i].sets.every(function(s){return s.done;}))i++;go("workout",{ex:i});}
@@ -407,7 +459,7 @@ window.addEventListener("pagehide",flushAll);
 
 /* ---------- screens ---------- */
 function navHtml(){
-  return '<nav>'+[["home",L("Home","Главная")],["history",L("History","История")],["progress",L("Progress","Прогресс")],["plan",L("Plan","План")]].map(function(t){
+  return '<nav>'+[["home",L("Home","Главная")],["history",L("History","История")],["calendar",L("Calendar","Календарь")],["progress",L("Progress","Прогресс")],["plan",L("Plan","План")]].map(function(t){
     var on=ui.screen===t[0]||(ui.screen==="detail"&&t[0]==="history");
     return '<button data-act="nav" data-v="'+t[0]+'"'+(on?' aria-current="page"':'')+'>'+t[1]+'</button>';}).join("")+'</nav>';
 }
@@ -416,11 +468,14 @@ var screens={
   home:function(){
     var a=active(), days=plan().days, slot=nextSlot(days,doneList(),new Date()), next=slot.day, sel=a?a.day:(pickedDay||next), last=doneList()[0];
     var body='<div class="col"><div class="row"><h1 class="grow">'+L("Workout","Тренировка")+'</h1><div class="lang" role="group" aria-label="Language">'+["en","ru"].map(function(x){return '<button data-act="lang" data-v="'+x+'" class="'+(LANG()===x?"on":"")+'" aria-pressed="'+(LANG()===x)+'">'+x.toUpperCase()+'</button>';}).join("")+'</div></div><p class="mute">'+(!loaded?L("Loading history…","Загружаю историю…"):last?L("Last: ","Прошлая: ")+dayName(last.day)+", "+fullDate(last.date):L("No history yet","Истории пока нет"))+'</p><p class="tag" id="syncwarn">'+esc(gymSync.warning())+'</p>';
+    var now=server["coach/"+today()], mine=a?null:coachFor(sel);
+    if(now&&now!==mine&&!now.day) body+=coachNote(now);
+    body+=coachNote(mine);
     body+=plan().days.map(function(d,i){
       var when=slot.off===1?L("tomorrow","завтра"):slot.off>1?WHEN[LANG()][slot.wd]:"";
       var n=i+1, tag=a&&a.day===n?L("In progress","Идёт сейчас"):(!a&&loaded&&n===next?(slot.off===0?L("Today","Сегодня"):L("Next ","Следующая ")+when):"");
       return '<button class="day'+(n===sel?" sel":"")+'" data-act="pick" data-v="'+n+'" aria-pressed="'+(n===sel)+'"><span class="row"><b>'+dayName(n)+'</b><span class="mute grow">'+WD[LANG()][weekday(days,i)]+'</span><span class="tag">'+tag+'</span></span>'+
-        (n===sel?'<ul>'+d.exercises.map(function(e){return '<li class="exline">'+pic(e.name)+'<span><span>'+esc(exName(e.name))+'</span>'+dose(e.sets,e)+'</span></li>';}).join("")+'</ul>':'<span class="mute">'+L("Exercises: ","Упражнений: ")+d.exercises.length+'</span>')+'</button>';
+        (n===sel?'<ul>'+dayList(n).map(function(e){return '<li class="exline">'+pic(e.name)+'<span><span'+(e.skip?' class="skip"':"")+'>'+esc(exName(e.name))+'</span>'+(e.skip?'<span class="tip">'+L("Skip this time","В этот раз пропусти")+'</span>':dose(e.sets,e))+(e.tip?'<span class="tip">'+esc(e.tip)+'</span>':"")+'</span></li>';}).join("")+'</ul>':'<span class="mute">'+L("Exercises: ","Упражнений: ")+d.exercises.length+'</span>')+'</button>';
     }).join("")+'</div>';
     return page(body,'<button class="big" data-act="start" data-v="'+sel+'"'+(loaded&&planLoaded&&db?"":" disabled")+'>'+(a?L("Continue ","Продолжить "):L("Start ","Начать "))+dayName(sel)+'</button>')+navHtml();
   },
@@ -434,6 +489,7 @@ var screens={
     if(!e) return page('<p>'+L("No exercises. Add them in the plan.","Упражнений нет. Добавь их в плане.")+'</p>',"",head);
     var prev=previous(e.name,e.min,e.max,w.id);
     var body='<div class="exline">'+pic(e.name)+'<span><h2>'+esc(exName(e.name))+'</h2>'+dose(e.target,e)+(e.replaced?'<span class="mute">'+L("instead of ","вместо ")+esc(exName(e.replaced))+'</span>':"")+'</span></div>'+
+      (e.tip?'<div class="coach" style="margin-top:10px"><b>'+L("From Claude","От Claude")+'</b>'+esc(e.tip)+'</div>':"")+
       '<div class="last">'+(prev?'<span class="mute">'+L("Last time, ","Прошлый раз, ")+short(prev.date)+'</span><strong>'+prev.sets.map(setText).join("  ·  ")+'</strong>'+(prev.note?'<span class="mute">'+esc(prev.note)+'</span>':""):'<span class="mute">'+L("First time. Set the weight.","Ещё не делал. Поставь вес.")+'</span>')+'</div>'+
       '<div class="sets">'+e.sets.map(function(x,i){return '<div class="set'+(x.done?" done":"")+(i===c.s?" sel":"")+'"><button class="pick" data-act="sel" data-v="'+i+'"><span class="mute">'+(i+1)+'</span><span id="sv'+i+'">'+setLine(x)+'</span></button><button class="tick" data-act="tick" data-v="'+i+'" aria-label="'+L("Set ","Подход ")+(i+1)+(x.done?L(": unmark",": снять отметку"):L(": mark done",": отметить"))+'">✓</button></div>';}).join("")+'</div>'+
       '<div class="tools"><button data-act="addset">'+L("+ set","+ подход")+'</button><button data-act="delset"'+(e.sets.length<2?" disabled":"")+'>'+L("− set","− подход")+'</button><button data-act="swap">'+L("Replace","Заменить")+'</button><button data-act="note">'+L("Note","Заметка")+(e.note?" ●":"")+'</button></div>';
@@ -464,6 +520,27 @@ var screens={
         '<input id="hn'+i+'" data-note="'+i+'" placeholder="'+L("Note","Заметка")+'" value="'+esc(e.note)+'" style="margin-top:6px"></section>';}).join("")+
       '<button class="danger" data-act="hremove">'+L("Delete workout","Удалить тренировку")+'</button></div>';
     return page(body,'<div class="col">'+chatButton(L("To Gym chat","В чат Gym"),"tochat")+'<button class="ghost" data-act="copy">'+L("Copy workout","Скопировать тренировку")+'</button></div>')+navHtml();
+  },
+  calendar:function(){
+    var now=today(), sel=ui.date||now, ym=(ui.month||sel).slice(0,7).split("-"), y=+ym[0], m=ym[1]-1;
+    var first=new Date(y,m,1), days=plan().days, done=doneList(), cells="";
+    for(var b=(first.getDay()+6)%7;b>0;b--) cells+="<span></span>";
+    var planned=function(date){if(date<now)return 0;var wd=new Date(date+"T12:00").getDay();for(var i=0;i<days.length;i++)if(weekday(days,i)===wd)return i+1;return 0;};
+    for(var n=1,last=new Date(y,m+1,0).getDate();n<=last;n++){
+      var date=iso(new Date(y,m,n)), did=done.some(function(w){return w.date===date;}), note=!!server["coach/"+date];
+      cells+='<button data-act="cday" data-v="'+date+'" class="'+(did?"did ":planned(date)?"plan ":"")+(date===now?"now ":"")+(date===sel?"on":"")+'" aria-pressed="'+(date===sel)+'" aria-label="'+fullDate(date)+(did?L(", workout done",", тренировка была"):"")+(note?L(", note",", заметка"):"")+'">'+n+'<i class="'+(note?"dot":"")+'"></i></button>';
+    }
+    var title=new Intl.DateTimeFormat(LANG(),{month:"long",year:"numeric"}).format(first), c=server["coach/"+sel], p=planned(sel);
+    var body='<div class="col"><h1>'+L("Calendar","Календарь")+'</h1><div class="row"><button data-act="cmon" data-v="'+iso(new Date(y,m-1,1))+'" aria-label="'+L("Previous month","Прошлый месяц")+'">‹</button><h2 class="grow" style="text-align:center">'+esc(title)+'</h2><button data-act="cmon" data-v="'+iso(new Date(y,m+1,1))+'" aria-label="'+L("Next month","Следующий месяц")+'">›</button></div>'+
+      '<div class="cal">'+[1,2,3,4,5,6,0].map(function(x){return '<span>'+WD[LANG()][x]+'</span>';}).join("")+cells+'</div>'+
+      '<h2>'+fullDate(sel)+(c&&c.day||p?" · "+dayName(c&&c.day||p):"")+'</h2>'+coachNote(c);
+    if(c&&c.changes&&c.changes.length) body+='<div class="card col">'+c.changes.map(function(x){
+      var bits=[x.sets?L("sets: ","подходов: ")+x.sets:"",x.w!=null?(x.w?fmt(x.w)+L(" kg"," кг"):L("no weight","без веса")):"",x.r!=null?"× "+x.r:""].filter(Boolean).join(", ");
+      return '<div><b class="'+(x.skip?"skip":"")+'">'+esc(exName(x.replace||x.name))+'</b><div class="mute">'+(x.skip?L("skip","пропустить"):bits)+'</div>'+(x.tip?'<div class="tip">'+esc(x.tip)+'</div>':"")+'</div>';}).join("")+'</div>';
+    var here=done.filter(function(w){return w.date===sel;});
+    body+=here.map(function(w){return '<button class="item" data-act="open" data-v="'+esc(w.id)+'"><span>'+dayName(w.day)+L(", done",", сделано")+'</span><span class="tag">'+L("Open","Открыть")+'</span></button>';}).join("");
+    if(!c&&!here.length) body+='<p class="mute">'+(p?L("Workout by plan, no notes.","Тренировка по плану, заметок нет."):L("Nothing here.","Здесь пусто."))+'</p>';
+    return page(body+'</div>')+navHtml();
   },
   progress:function(){
     var list=doneList().slice().reverse(), names=[];
@@ -710,6 +787,8 @@ app.addEventListener("click",function(ev){
   else if(a==="hadd"){editDetail(function(w){var e=w.exercises[n],l=e.sets[e.sets.length-1];e.sets.push({w:l?l.w:0,r:l?l.r:e.min,done:true});});render();}
   else if(a==="hdel"){var ei=Number(b.dataset.i);confirmSheet(L("Delete set "+(n+1)+"?","Удалить подход "+(n+1)+"?"),L("Delete","Удалить"),function(){editDetail(function(w){w.exercises[ei].sets.splice(n,1);if(!w.exercises[ei].sets.length&&!w.exercises[ei].note)w.exercises.splice(ei,1);});render();});}
   else if(a==="hremove") confirmSheet(L("Delete this workout for good?","Удалить тренировку без возможности вернуть?"),L("Delete","Удалить"),function(){put("workouts/"+ui.id,null);go("history");});
+  else if(a==="cday"){ui.date=v;ui.month=v;ls("ui",ui);render();}
+  else if(a==="cmon"){ui.month=v;ls("ui",ui);render();}
   else if(a==="pt"){ui.pt=n;render();}
   else if(a==="pday"){ui.day=n;ls("ui",ui);render();}
   else if(a==="pwd"){var P=clone(plan()),cur=ui.day||0,was=weekday(P.days,cur),all=P.days.map(function(_,i){return weekday(P.days,i);});
