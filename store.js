@@ -104,6 +104,36 @@
   };
 
   /* ---------- GitHub backup ---------- */
+  function owner() { try { return localStorage.getItem("gym.owner") || (config() || {}).repo || ""; } catch (e) { return ""; } }
+  var GUIDE = [
+    "# Workout log",
+    "",
+    "This private repository belongs to one user of the gym tracker https://lucky4kaa.github.io/gym/. The app on the phone writes `data.json`. You are the user's training coach.",
+    "",
+    "## Reading",
+    "",
+    "When the user finishes a workout or asks about training, read the latest `data.json` first; the phone updates it at any time.",
+    "",
+    "`{ \"docs\": { \"workouts/<id>\": {...}, \"meta/plan\": {...}, \"coach/<date>\": {...} }, \"gone\": {...} }`",
+    "",
+    "- A workout has `date`, `day`, `status` (`active` or `done`) and `exercises[].sets[]` with `w` (kg), `r` (reps), `done`; an exercise can have `note` and `replaced`.",
+    "- `meta/plan`: `days[].exercises[]` with `sets`, `min`, `max` reps and `rest` seconds. Names are in English.",
+    "",
+    "## Writing",
+    "",
+    "- You may write only `docs[\"coach/YYYY-MM-DD\"]`: calendar notes and one-off changes. Do not edit `workouts/*` or `meta/plan` unless the user asks.",
+    "- Read the file right before writing. If the write is rejected, read again and redo it. Never force-push. If you cannot write, tell the user the changes in the chat.",
+    "- Record: `{ date, day, note, changes: [...], updatedAt }`. `date` equals the key; `updatedAt` is the current time in ms, raise it on every edit.",
+    "- With `day` (1-3) the changes apply to one finished workout of that Day, from 3 days before `date` to 6 days after. Without `day` it is only a note.",
+    "- `changes[]`: `name` (exactly as in `meta/plan`), then any of `skip`, `sets`, `min`, `max`, `rest`, `w` (kg), `r`, `replace`, `tip` (short text).",
+    "- To remove a record, delete it from `docs` and put the current time in ms in `gone` under the same key.",
+    "",
+    "## Coaching",
+    "",
+    "- Reply in the user's language. Before the first advice ask about goal, experience, injuries and health conditions.",
+    "- You cannot diagnose. Pain that is sharp or does not go away needs a doctor.",
+    ""
+  ].join("\n");
   function config() {
     try { return JSON.parse(localStorage.getItem("gym.sync")); } catch (e) { return null; }
   }
@@ -223,8 +253,8 @@
   window.gymSync = {
     onchange: null,
     repo: function () { var c = config(); return c ? c.repo : ""; },
-    status: function () { return said() || (config() ? L("GitHub backup is on", "Копия в GitHub подключена") : L("Backup is off: history is only on this phone", "Копия не подключена: история только на этом телефоне")); },
-    warning: function () { return !config() ? L("History backup is off", "Копия истории не подключена") : failed ? said() : ""; },
+    status: function () { return said() || (config() ? L("GitHub backup is on", "Копия в GitHub подключена") : L("Not signed in: history is only on this phone", "Вход не выполнен: история только на этом телефоне")); },
+    warning: function () { return !config() ? L("Not signed in, history is not backed up", "Вход не выполнен, копии истории нет") : failed ? said() : ""; },
     /* Connect to private repositories only. */
     connect: function (repo, token) {
       var cfg = { repo: repo.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/+$/, ""), token: token.trim() };
@@ -234,11 +264,41 @@
         return res.json();
       }, function () { throw new Error(L("Cannot reach GitHub.", "Нет связи с GitHub.")); }).then(function (info) {
         if (!info.private) throw new Error(L("This repository is public. Choose a private one.", "Этот репозиторий открытый. Выбери закрытый (Private)."));
+        cfg.repo = info.full_name || cfg.repo;
+        /* One account per phone at a time, otherwise two people's workouts would be merged. */
+        var own = owner();
+        if (own && own.toLowerCase() !== cfg.repo.toLowerCase()) throw new Error(L("This phone holds the data of " + own + ". Sign out first.", "На телефоне данные аккаунта " + own + ". Сначала выйди из него."));
+        localStorage.setItem("gym.owner", cfg.repo);
         localStorage.setItem("gym.sync", JSON.stringify(cfg));
         return sync().catch(function () { throw new Error(said()); });
       });
     },
-    disconnect: function () { localStorage.removeItem("gym.sync"); clearTimeout(timer); report(); }
+    /* Send everything, then remove this person's data, token and links from the phone. */
+    signOut: function () {
+      if (!config()) return Promise.reject(new Error(L("Sign in first.", "Сначала войди.")));
+      return sync().then(sync).then(function () {
+        clearTimeout(timer);
+        state = { docs: {}, gone: {} };
+        return persist();
+      }).then(function () {
+        Object.keys(localStorage).forEach(function (k) { if (k.indexOf("gym.") === 0 && k !== "gym.lang") localStorage.removeItem(k); });
+      });
+    },
+    /* Instructions for the person's own AI, in their own repository. Existing files are left alone. */
+    prepareAI: function () {
+      var cfg = config();
+      if (!cfg) return Promise.reject(new Error(L("Sign in to your account first (step 2).", "Сначала войди в аккаунт (шаг 2).")));
+      var add = function (name, text) {
+        return call(cfg, "/contents/" + name).then(function (res) {
+          if (res.ok) return;
+          if (res.status !== 404) throw fail(res);
+          return call(cfg, "/contents/" + name, { method: "PUT", body: JSON.stringify({ message: "Add instructions for the AI coach", content: toBase64(text) }) }).then(function (r) { if (!r.ok) throw fail(r); });
+        });
+      };
+      return add("CLAUDE.md", GUIDE).then(function () { return add("AGENTS.md", GUIDE); }).catch(function () {
+        throw new Error(L("Could not write to your repository. Check the internet and the token.", "Не удалось записать в твой репозиторий. Проверь интернет и токен."));
+      });
+    }
   };
 
   window.addEventListener("online", quiet);

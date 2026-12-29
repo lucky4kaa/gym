@@ -1,6 +1,6 @@
 /* The app opens offline: serve the cached copy, fetch updates in the background. */
-var CACHE = "gym-v9";
-var SHELL = ["./", "index.html", "store.js", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
+var CACHE = "gym-v10";
+var SHELL = ["./", "index.html", "store.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "guide.jpg"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL.map(function (u) { return new Request(u, { cache: "reload" }); })); }).then(function () { return self.skipWaiting(); }));
@@ -14,6 +14,8 @@ self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
   var font = /^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
   /* GitHub requests are neither cached nor intercepted. */
+  /* Safari asks for video in ranges, a cached copy would break it. */
+  if (/\.mp4$/.test(url.pathname)) return;
   if (e.request.method !== "GET" || (url.origin !== location.origin && !font)) return;
   e.respondWith(caches.open(CACHE).then(function (cache) {
     return cache.match(e.request, { ignoreSearch: !font }).then(function (hit) {

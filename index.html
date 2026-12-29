@@ -149,6 +149,19 @@ header.bar{flex:none;padding:8px 16px 0;display:flex;flex-direction:column;gap:8
 .cal i{width:6px;height:6px;border-radius:50%}
 .cal i.dot{background:var(--accent)}
 .cal .did i.dot{background:var(--ink)}
+#guide{position:fixed;inset:0;z-index:4;background:var(--bg);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;padding:calc(12px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}
+#guide::-webkit-scrollbar{display:none}
+#guide[hidden]{display:none}
+#guide>div{max-width:488px;margin:0 auto}
+.film{position:relative;border-radius:20px;overflow:hidden;background:#000;aspect-ratio:9/16;max-height:62vh;margin:0 auto}
+.film video{width:100%;height:100%;display:block;object-fit:contain}
+.film button{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--accent);color:var(--ink);white-space:nowrap}
+.steps{list-style:none;display:flex;flex-direction:column;gap:10px}
+.steps li>.row{align-items:flex-start}
+.steps li>.row>b{flex:none;width:32px;height:32px;border-radius:50%;background:var(--raise);display:flex;align-items:center;justify-content:center}
+.steps li.ok>.row>b{background:var(--accent);color:var(--ink)}
+.steps .btns{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.steps a{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:14px;background:var(--raise);color:var(--text);font-weight:700;text-decoration:none}
 #sheet{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center;z-index:5}
 #sheet[hidden]{display:none}
 #sheet>div{width:100%;max-width:520px;max-height:88%;overflow-y:auto;background:var(--card);border-radius:24px 24px 0 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
@@ -162,6 +175,7 @@ label input{margin-top:4px}
 </head>
 <body>
 <div id="app"><main><p class="mute">Loading…</p></main></div>
+<div id="guide" hidden><div></div></div>
 <div id="sheet" hidden><div></div></div>
 <script src="store.js"></script>
 <script>
@@ -310,6 +324,7 @@ function connect(){
       if(snap.size===1000&&!paging){paging=true;loadOlder(snap.docs[999].data().date);}
       loaded=true;clearTimeout(slow);if(!denied&&!Object.keys(outbox).length)problem="";
       flushAll();render(true);
+      if(!connect.shown){connect.shown=true;autoGuide();}
     },fail);
     db.doc("meta/plan").onSnapshot(function(doc){
       if(doc.exists) server["meta/plan"]=doc.data(); else delete server["meta/plan"];
@@ -382,7 +397,7 @@ function dayList(day){
     return e;
   });
 }
-function coachNote(c){return c&&c.note?'<div class="coach"><b>'+L("From Claude","От Claude")+'</b>'+esc(c.note)+'</div>':"";}
+function coachNote(c){return c&&c.note?'<div class="coach"><b>'+L("From your coach","От тренера")+'</b>'+esc(c.note)+'</div>':"";}
 /* ---------- end of one-off changes ---------- */
 function previous(name,min,max,skipId){
   var any=null;
@@ -489,7 +504,7 @@ var screens={
     if(!e) return page('<p>'+L("No exercises. Add them in the plan.","Упражнений нет. Добавь их в плане.")+'</p>',"",head);
     var prev=previous(e.name,e.min,e.max,w.id);
     var body='<div class="exline">'+pic(e.name)+'<span><h2>'+esc(exName(e.name))+'</h2>'+dose(e.target,e)+(e.replaced?'<span class="mute">'+L("instead of ","вместо ")+esc(exName(e.replaced))+'</span>':"")+'</span></div>'+
-      (e.tip?'<div class="coach" style="margin-top:10px"><b>'+L("From Claude","От Claude")+'</b>'+esc(e.tip)+'</div>':"")+
+      (e.tip?'<div class="coach" style="margin-top:10px"><b>'+L("From your coach","От тренера")+'</b>'+esc(e.tip)+'</div>':"")+
       '<div class="last">'+(prev?'<span class="mute">'+L("Last time, ","Прошлый раз, ")+short(prev.date)+'</span><strong>'+prev.sets.map(setText).join("  ·  ")+'</strong>'+(prev.note?'<span class="mute">'+esc(prev.note)+'</span>':""):'<span class="mute">'+L("First time. Set the weight.","Ещё не делал. Поставь вес.")+'</span>')+'</div>'+
       '<div class="sets">'+e.sets.map(function(x,i){return '<div class="set'+(x.done?" done":"")+(i===c.s?" sel":"")+'"><button class="pick" data-act="sel" data-v="'+i+'"><span class="mute">'+(i+1)+'</span><span id="sv'+i+'">'+setLine(x)+'</span></button><button class="tick" data-act="tick" data-v="'+i+'" aria-label="'+L("Set ","Подход ")+(i+1)+(x.done?L(": unmark",": снять отметку"):L(": mark done",": отметить"))+'">✓</button></div>';}).join("")+'</div>'+
       '<div class="tools"><button data-act="addset">'+L("+ set","+ подход")+'</button><button data-act="delset"'+(e.sets.length<2?" disabled":"")+'>'+L("− set","− подход")+'</button><button data-act="swap">'+L("Replace","Заменить")+'</button><button data-act="note">'+L("Note","Заметка")+(e.note?" ●":"")+'</button></div>';
@@ -507,7 +522,7 @@ var screens={
     var body='<div class="col"><h1>'+L("History","История")+'</h1>'+(a?'<button class="item" data-act="resume"><span>'+L("Workout in progress: ","Идёт тренировка: ")+dayName(a.day)+'</span><span class="tag">'+L("Open","Открыть")+'</span></button>':"")+
       (list.length?list.map(function(w){var n=w.exercises.reduce(function(t,e){return t+e.sets.length;},0);
         return '<button class="item" data-act="open" data-v="'+esc(w.id)+'"><b>'+fullDate(w.date)+'</b><span style="text-align:right">'+dayName(w.day)+'<br><span class="mute">'+L("sets: ","подходов: ")+n+'</span></span></button>';}).join(""):'<p class="mute">'+(loaded?L("Finished workouts will appear here.","Здесь появятся завершённые тренировки."):L("Loading…","Загружаю…"))+'</p>')+'</div>';
-    return page(body,list.length?'<div class="col">'+chatButton(L("Ask Claude","Спросить Claude"))+'<button class="ghost" data-act="export">'+L("Export to file","Экспорт в файл")+'</button></div>':"")+navHtml();
+    return page(body,list.length?'<div class="col">'+chatButton(L("Ask your coach","Спросить тренера"))+'<button class="ghost" data-act="export">'+L("Export to file","Экспорт в файл")+'</button></div>':"")+navHtml();
   },
   detail:function(){
     var w=byId(ui.id);
@@ -564,8 +579,9 @@ var screens={
     var body='<div class="col"><h1>'+L("Plan","План")+'</h1><div class="row">'+P.days.map(function(x,i){return '<button class="grow" data-act="pday" data-v="'+i+'" style="'+(i===d?"background:var(--accent);color:var(--ink)":"")+'" aria-pressed="'+(i===d)+'">'+dayName(i+1)+'</button>';}).join("")+'</div>'+
       '<div class="week" role="group" aria-label="'+L("Weekday","День недели")+'">'+[1,2,3,4,5,6,0].map(function(x){var on=weekday(P.days,d)===x;return '<button data-act="pwd" data-v="'+x+'" class="'+(on?"on":"")+'" aria-pressed="'+on+'"'+(planLoaded?"":" disabled")+'>'+WD[LANG()][x]+'</button>';}).join("")+'</div>'+
       P.days[d].exercises.map(function(e,i){return '<div class="pl"><button class="exline" data-act="pedit" data-v="'+i+'">'+pic(e.name)+'<span><span>'+esc(exName(e.name))+'</span>'+dose(e.sets,e)+'<small>'+L("rest "+e.rest+" s","отдых "+e.rest+" с")+'</small></span></button><button data-act="pup" data-v="'+i+'" aria-label="'+L("Move up","Выше")+'"'+(i?"":" disabled")+'>↑</button><button data-act="pdown" data-v="'+i+'" aria-label="'+L("Move down","Ниже")+'"'+(i<P.days[d].exercises.length-1?"":" disabled")+'>↓</button></div>';}).join("")+
-      '<section class="card col"><b>'+L("History backup","Копия истории")+'</b><span class="mute" id="syncst">'+esc(gymSync.status())+'</span><button data-act="sync">'+L("Set up backup","Настроить копию")+'</button></section>'+
-      '<section class="card col"><b>'+L("Gym chat in Claude","Чат Gym в Claude")+'</b><span class="mute">'+(chatLink()?L("Link saved","Ссылка сохранена"):L("Not set up","Не настроен"))+'</span><button data-act="chatcfg">'+L("Chat link","Ссылка на чат")+'</button></section></div>';
+      '<section class="card col"><b>'+L("Account","Аккаунт")+'</b>'+(gymSync.repo()?'<span>'+esc(gymSync.repo())+'</span>':"")+'<span class="mute" id="syncst">'+esc(gymSync.status())+'</span><button data-act="sync">'+(gymSync.repo()?L("Manage account","Управление аккаунтом"):L("Sign in","Войти"))+'</button></section>'+
+      '<section class="card col"><b>'+L("AI coach","ИИ-тренер")+'</b><span class="mute">'+(chatLink()?L("Link saved","Ссылка сохранена"):L("Not set up","Не настроен"))+'</span><button data-act="aicfg">'+L("Connect AI","Подключить ИИ")+'</button><button data-act="chatcfg">'+L("Chat link","Ссылка на чат")+'</button></section>'+
+      '<section class="card col"><b>'+L("Setup video","Видео по настройке")+'</b><span class="mute">'+(setup.done?L("Everything is set up","Всё настроено"):L("Steps left: ","Осталось шагов: ")+setupSteps().filter(function(x){return !x;}).length)+'</span><button data-act="guide">'+L("Open","Открыть")+'</button></section></div>';
     return page(body,'<button class="big" data-act="padd"'+(planLoaded?"":" disabled")+'>'+L("Add exercise","Добавить упражнение")+'</button>')+navHtml();
   }
 };
@@ -612,7 +628,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.tag
 /* ---------- sheets ---------- */
 var sheetActions={};
 function openSheet(html,actions){sheet.firstElementChild.innerHTML=html;sheetActions=actions||{};sheet.hidden=false;sheet.firstElementChild.scrollTop=0;}
-function closeSheet(){sheet.hidden=true;sheet.firstElementChild.innerHTML="";}
+function closeSheet(){sheet.hidden=true;sheet.firstElementChild.innerHTML="";refreshGuide();}
 function cancelBtn(){return '<button class="ghost" data-s="close">'+L("Cancel","Отмена")+'</button>';}
 function confirmSheet(title,label,fn){openSheet('<h2>'+esc(title)+'</h2><button class="danger" data-s="ok">'+esc(label)+'</button>'+cancelBtn(),{ok:function(){closeSheet();fn();}});}
 sheet.addEventListener("click",function(e){
@@ -678,13 +694,13 @@ function copy(text,btn){
 function chatLink(){try{return localStorage.getItem("gym.chat")||"";}catch(x){return "";}}
 function parseChat(v){
   var m=/^(?:https:\/\/)?(?:www\.)?claude\.ai\/(chat|code)\/([A-Za-z0-9_-]{8,})\/?(?:[?#].*)?$/.exec(String(v).trim());
-  if(!m) return "";
+  if(!m){var o=/^(?:https:\/\/)?((?:chatgpt\.com|gemini\.google\.com)\/[A-Za-z0-9_\/-]{4,})(?:[?#].*)?$/.exec(String(v).trim());return o?"https://"+o[1]:"";}
   return m[1]==="code"?"claude://code/"+m[2]:"https://claude.ai/chat/"+m[2];
 }
 function chatSheet(){
   var cur=chatLink();
-  openSheet('<h2>'+L("Gym chat in Claude","Чат Gym в Claude")+'</h2><label>'+L("Chat link","Ссылка на чат")+'<input id="clink" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://claude.ai/chat/…" value="'+esc(cur.replace("claude://","https://claude.ai/"))+'"></label>'+
-    '<p class="mute" id="cerr">'+L("Open claude.ai in Safari, open the Gym chat and copy the address. It stays on this phone only.","Открой claude.ai в Safari, зайди в чат Gym и скопируй адрес. Он хранится только на этом телефоне.")+'</p>'+
+  openSheet('<h2>'+L("Chat with your AI coach","Чат с ИИ-тренером")+'</h2><label>'+L("Chat link","Ссылка на чат")+'<input id="clink" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://claude.ai/chat/…" value="'+esc(cur.replace("claude://","https://claude.ai/"))+'"></label>'+
+    '<p class="mute" id="cerr">'+L("Open the chat in the browser and copy the address: Claude, ChatGPT or Gemini. It stays on this phone only.","Открой чат в браузере и скопируй адрес: Claude, ChatGPT или Gemini. Он хранится только на этом телефоне.")+'</p>'+
     '<button class="big" data-s="ok">'+L("Save","Сохранить")+'</button>'+(cur?'<button class="danger" data-s="off">'+L("Remove link","Убрать ссылку")+'</button>':"")+cancelBtn(),{
     ok:function(){
       var link=parseChat($("#clink").value);
@@ -741,14 +757,109 @@ function planSheet(i){
 
 function syncSheet(){
   var on=gymSync.repo();
-  openSheet('<h2>'+L("History backup to GitHub","Копия истории в GitHub")+'</h2><label>'+L("Private repository","Закрытый репозиторий")+'<input id="srepo" placeholder="'+L("name","имя")+'/gym-data" autocomplete="off" autocapitalize="off" spellcheck="false" value="'+esc(on)+'"></label>'+
-    '<label>'+L("Token","Токен")+'<input id="stoken" type="password" autocomplete="off"></label><p class="mute" id="serr">'+L("The token stays on this phone only.","Токен хранится только на этом телефоне.")+'</p><button class="big" data-s="ok">'+L("Connect","Подключить")+'</button>'+
-    (on?'<button class="danger" data-s="off">'+L("Turn backup off","Отключить копию")+'</button>':"")+cancelBtn(),{
+  openSheet('<h2>'+(on?L("Your account","Твой аккаунт"):L("Sign in to your account","Вход в аккаунт"))+'</h2><p class="mute">'+L("Workouts, plan and calendar are kept in your own private GitHub repository. Other people who use the app cannot see them.","Тренировки, план и календарь лежат в твоём закрытом репозитории GitHub. Другие пользователи приложения их не видят.")+'</p>'+
+    '<label>'+L("Private repository","Закрытый репозиторий")+'<input id="srepo" placeholder="'+L("name","имя")+'/gym-data" autocomplete="off" autocapitalize="off" spellcheck="false" value="'+esc(on)+'"'+(on?" readonly":"")+'></label>'+
+    '<label>'+(on?L("New token","Новый токен"):L("Token","Токен"))+'<input id="stoken" type="password" autocomplete="off"></label><p class="mute" id="serr">'+L("The token stays on this phone only.","Токен хранится только на этом телефоне.")+'</p><button class="big" data-s="ok">'+(on?L("Update token","Обновить токен"):L("Sign in","Войти"))+'</button>'+
+    (on?'<button class="danger" data-s="off">'+L("Sign out","Выйти")+'</button>':"")+cancelBtn(),{
     ok:function(b){b.disabled=true;$("#serr").textContent=L("Checking…","Проверяю…");
       gymSync.connect($("#srepo").value,$("#stoken").value).then(function(){closeSheet();render();},function(e){var o=$("#serr");if(o){o.textContent=e.message;b.disabled=false;}});},
-    off:function(){gymSync.disconnect();closeSheet();render();}
+    off:function(){confirmSheet(L("Sign out? Your data stays in your repository and is removed from this phone.","Выйти? Данные останутся в твоём репозитории, а с телефона удалятся."),L("Sign out","Выйти"),signOut);}
   });
 }
+function signOut(){
+  openSheet('<h2>'+L("Signing out…","Выхожу…")+'</h2><p class="mute" id="serr">'+L("Sending the latest workouts.","Отправляю последние тренировки.")+'</p>');
+  flushAll();
+  setTimeout(function(){
+    (Object.keys(outbox).length?Promise.reject(new Error()):gymSync.signOut()).then(function(){location.reload();},function(){
+      openSheet('<h2>'+L("Could not sign out","Выйти не получилось")+'</h2><p class="mute">'+L("The latest data has not been sent, so nothing was removed. Check the internet or update the token.","Последние данные не отправились, поэтому я ничего не удалил. Проверь интернет или обнови токен.")+'</p><button class="ghost" data-s="close">'+L("Close","Закрыть")+'</button>');
+    });
+  },800);
+}
+/* The person's own AI works with the person's own repository. */
+function aiText(){
+  var r=gymSync.repo();
+  return L("Be my training coach. My workouts are in my private GitHub repository "+r+". Read CLAUDE.md there first, then data.json, and follow those instructions. If you have no access to the repository, tell me how to connect it.",
+    "Будь моим тренером. Мои тренировки лежат в моём закрытом репозитории GitHub "+r+". Сначала прочитай там CLAUDE.md, потом data.json, и действуй по этим инструкциям. Если доступа к репозиторию нет, скажи, как его подключить.");
+}
+function aiSheet(){
+  if(!gymSync.repo()){syncSheet();return;}
+  openSheet('<h2>'+L("Connect your AI","Подключи свой ИИ")+'</h2><p>'+L("1. Tap the button: the app puts instructions for the AI into your repository and copies a text.","1. Нажми кнопку: приложение положит инструкцию для ИИ в твой репозиторий и скопирует текст.")+'</p><p>'+L("2. In your AI, connect GitHub and allow only this repository.","2. В своём ИИ подключи GitHub и разреши только этот репозиторий.")+'</p><p>'+L("3. Paste the text into a new chat, then save the chat link here.","3. Вставь текст в новый чат, потом сохрани здесь ссылку на него.")+'</p>'+
+    '<p class="mute" id="aierr">'+L("Made for Claude. Another AI may be able only to read the workouts.","Рассчитано на Claude. Другой ИИ, возможно, сможет только читать тренировки.")+'</p><button class="big" data-s="ok">'+L("Prepare and copy","Подготовить и скопировать")+'</button><button data-s="link">'+L("Save the chat link","Сохранить ссылку на чат")+'</button>'+cancelBtn(),{
+    ok:function(b){b.disabled=true;$("#aierr").textContent=L("Preparing…","Готовлю…");
+      gymSync.prepareAI().then(function(){
+        var o=$("#aierr");if(!o)return;o.textContent=L("Instructions are in place. Tap once more to copy the text.","Инструкция на месте. Нажми ещё раз, чтобы скопировать текст.");
+        b.disabled=false;b.textContent=L("Copy the text","Скопировать текст");sheetActions.ok=function(x){copy(aiText(),x);};
+      },function(e){var o=$("#aierr");if(o){o.textContent=e.message;b.disabled=false;}});},
+    link:function(){chatSheet();}
+  });
+}
+/* ---------- first setup ----------
+   Shown with the video on every launch until all steps are done. The state lives on the phone only.
+   A phone that already had the backup before this version counts as set up. */
+var guide=$("#guide"), setup=ls("setup");
+if(!setup){
+  setup={done:!!gymSync.repo()};ls("setup",setup);
+  try{if(!setup.done&&!localStorage.getItem("gym.lang")){localStorage.setItem("gym.lang","ru");document.documentElement.lang="ru";}}catch(x){}
+}
+function mark(k){setup[k]=true;ls("setup",setup);}
+function installed(){return navigator.standalone===true||matchMedia("(display-mode: standalone)").matches;}
+function setupSteps(){return [installed()||!!setup.home,!!gymSync.repo(),!!setup.plan,!!chatLink()||!!setup.nochat];}
+function stepHtml(n,ok,title,text,btns){
+  return '<li class="card'+(ok?" ok":"")+'"><div class="row"><b>'+(ok?"✓":n)+'</b><div class="grow"><h2>'+title+'</h2><p class="mute">'+text+'</p></div></div>'+(ok?"":'<div class="btns">'+btns+'</div>')+'</li>';
+}
+function stepsHtml(){
+  var ok=setupSteps(), left=ok.filter(function(x){return !x;}).length;
+  var out='<h1>'+(left?L("Setup","Настройка"):L("All set","Всё готово"))+'</h1><p class="mute">'+(left?L("Steps left: ","Осталось шагов: ")+left:L("The video will not open by itself any more. You can find it in the Plan tab.","Видео больше не будет открываться само. Найти его можно во вкладке «План»."))+'</p><ol class="steps">'+
+    stepHtml(1,ok[0],L("Add to Home Screen","Добавь на экран «Домой»"),L("iPhone: open in Safari, Share, Add to Home Screen. Android: Chrome menu, Install app. Then open it from the icon and continue there: the icon keeps its own history.","iPhone: открой в Safari, «Поделиться», «На экран „Домой“». Android: меню Chrome, «Установить приложение». Потом открой с иконки и продолжай там: история у неё своя."),
+      '<button data-g="home">'+L("Continue without the icon","Продолжить без иконки")+'</button>')+
+    stepHtml(2,ok[1],L("Create your account","Создай свой аккаунт"),L("The account works through free GitHub. Workouts, plan and calendar go to your own private repository, other users cannot see them. In the token choose Only select repositories → gym-data; Contents must be Read and write. The token works for a year.","Аккаунт работает через бесплатный GitHub. Тренировки, план и календарь лежат в твоём закрытом репозитории, другие пользователи их не видят. В токене выбери Only select repositories → gym-data, у Contents должно стоять Read and write. Токен действует год."),
+      '<a href="https://github.com/signup" target="_blank" rel="noopener">'+L("Create a GitHub account","Создать аккаунт GitHub")+'</a>'+
+      '<a href="https://github.com/new?name=gym-data&visibility=private" target="_blank" rel="noopener">'+L("Create the repository","Создать репозиторий")+'</a>'+
+      '<a href="https://github.com/settings/personal-access-tokens/new?name=Gym&expires_in=366&contents=write" target="_blank" rel="noopener">'+L("Create the token","Создать токен")+'</a>'+
+      '<button data-g="sync" style="background:var(--accent);color:var(--ink)">'+L("Sign in","Войти")+'</button>')+
+    stepHtml(3,ok[2],L("Check the plan","Проверь план"),L("There is a ready 3-day plan. Change exercises, sets and weekdays to suit you.","Внутри готовый план на 3 дня. Поменяй упражнения, подходы и дни недели под себя."),
+      '<button data-g="plan">'+L("Open the plan","Открыть план")+'</button><button data-g="planok" class="ghost">'+L("The plan is fine","План подходит")+'</button>')+
+    stepHtml(4,ok[3],L("AI coach, optional","ИИ-тренер, по желанию"),L("Your own AI can read your workouts and leave tips in your calendar. Only you see them.","Твой ИИ сможет читать твои тренировки и оставлять подсказки в твоём календаре. Их видишь только ты."),
+      '<button data-g="ai">'+L("Connect AI","Подключить ИИ")+'</button><button data-g="chat">'+L("Add the chat link","Добавить ссылку на чат")+'</button><button data-g="nochat" class="ghost">'+L("Without AI","Без ИИ")+'</button>')+'</ol>';
+  return out;
+}
+function openGuide(){
+  if(!guide.hidden) return;
+  guide.firstElementChild.innerHTML='<div class="col"><div class="film"><video src="guide.mp4" poster="guide.jpg" playsinline muted autoplay preload="auto"></video><button data-g="sound">'+L("Turn sound on","Включить звук")+'</button></div><div id="steps" class="col">'+stepsHtml()+'</div><button class="ghost" data-g="close" id="gclose">'+closeLabel()+'</button></div>';
+  guide.hidden=false;guide.scrollTop=0;
+  var v=$("video",guide), p=v.play(); if(p) p.catch(function(){});
+  v.onended=function(){var b=$("[data-g=sound]",guide);b.hidden=false;b.textContent=L("Watch again","Смотреть ещё раз");};
+}
+function closeLabel(){return setup.done?L("Close","Закрыть"):L("Finish later","Закончу позже");}
+function closeGuide(){guide.hidden=true;guide.firstElementChild.innerHTML="";}
+function refreshGuide(){
+  if(!setup.done&&setupSteps().every(Boolean)) mark("done");
+  var s=$("#steps"); if(!s) return;
+  s.innerHTML=stepsHtml(); $("#gclose").textContent=closeLabel();
+}
+guide.addEventListener("click",function(ev){
+  var b=ev.target.closest("[data-g]"); if(!b) return;
+  var g=b.dataset.g, v=$("video",guide);
+  if(g==="sound"){v.muted=false;v.currentTime=0;v.controls=true;b.hidden=true;v.play().catch(function(){b.hidden=false;});return;}
+  if(g==="close"){closeGuide();return;}
+  if(!v.paused) v.pause();
+  if(g==="home") mark("home");
+  else if(g==="sync"){syncSheet();return;}
+  else if(g==="ai"){aiSheet();return;}
+  else if(g==="chat"){chatSheet();return;}
+  else if(g==="nochat") mark("nochat");
+  else if(g==="planok") mark("plan");
+  else if(g==="plan"){mark("plan");refreshGuide();closeGuide();go("plan");return;}
+  refreshGuide();
+});
+/* A running workout is never interrupted. */
+function autoGuide(){if(!setup.done&&!active()) openGuide();}
+var hiddenAt=0;
+document.addEventListener("visibilitychange",function(){
+  if(document.hidden){hiddenAt=Date.now();return;}
+  if(hiddenAt&&Date.now()-hiddenAt>15*60000) autoGuide();
+});
+/* ---------- end of first setup ---------- */
 gymSync.onchange=function(){var s=$("#syncst"),w=$("#syncwarn");if(s)s.textContent=gymSync.status();if(w)w.textContent=gymSync.warning();};
 
 /* ---------- actions ---------- */
@@ -796,6 +907,8 @@ app.addEventListener("click",function(ev){
   else if(a==="pedit") planSheet(n);
   else if(a==="sync") syncSheet();
   else if(a==="chatcfg") chatSheet();
+  else if(a==="aicfg") aiSheet();
+  else if(a==="guide") openGuide();
   else if(a==="tochat") toChat(b);
   else if(a==="padd") planSheet(null);
   else if(a==="pup"||a==="pdown") editPlan(function(l){var j=a==="pup"?n-1:n+1;var t=l[n];l[n]=l[j];l[j]=t;});
