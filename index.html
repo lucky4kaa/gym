@@ -97,6 +97,7 @@ header.bar{flex:none;padding:8px 16px 0;display:flex;flex-direction:column;gap:8
 .val{position:relative}
 .val input{font:800 40px/1 var(--num);text-align:center;height:60px;padding:0 34px}
 .val em{position:absolute;right:10px;top:22px;font-style:normal;font-size:12px;color:var(--mute);pointer-events:none}
+.news{margin:0;padding-left:20px;display:grid;gap:8px}
 .rest{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:center;background:var(--card);border-radius:16px;padding:6px 6px 6px 14px}
 .rest b{font:800 40px/1 var(--num);font-variant-numeric:tabular-nums}
 .rest button{min-height:44px;padding:0 12px;font-size:15px}
@@ -190,6 +191,7 @@ label input{margin-top:4px}
 <div id="sheet" hidden><div></div></div>
 <script src="lang.js"></script>
 <script src="exercises.js"></script>
+<script src="news.js"></script>
 <script src="store.js"></script>
 <script>
 (function(){
@@ -202,6 +204,8 @@ var DEFAULT_PLAN = {days:[
 
 var $ = function(s,r){return (r||document).querySelector(s);};
 var app = $("#app"), sheet = $("#sheet");
+/* Nothing is new for someone who opens the app for the first time. */
+try{if(!Object.keys(localStorage).some(function(k){return k.indexOf("gym.")===0&&k!=="gym.lang";})) ls("news",NEWS[0].id);}catch(x){}
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function clone(o){return JSON.parse(JSON.stringify(o));}
 function ls(k,v){try{ if(v===undefined) return JSON.parse(localStorage.getItem("gym."+k)); if(v===null) localStorage.removeItem("gym."+k); else localStorage.setItem("gym."+k,JSON.stringify(v)); }catch(e){return null;}}
@@ -758,7 +762,7 @@ var screens={
       '<div class="row"><button class="ghost grow" data-act="dayadd"'+(planLoaded&&P.days.length<7?"":" disabled")+'>'+L("+ day","+ день")+'</button><button class="ghost grow" data-act="daydrop"'+(planLoaded&&P.days.length>1?"":" disabled")+'>'+L("− day","− день")+'</button></div>'+
       '<section class="card col"><b>'+L("Account","Аккаунт")+'</b>'+(gymSync.repo()?'<span>'+esc(gymSync.repo())+'</span>':"")+'<span class="mute" id="syncst">'+esc(gymSync.status())+'</span><button data-act="sync">'+(gymSync.repo()?L("Manage account","Управление аккаунтом"):L("Sign in","Войти"))+'</button></section>'+
       '<section class="card col"><b>'+L("AI coach","ИИ-тренер")+'</b><span class="mute">'+(chatLink()?L("Link saved","Ссылка сохранена"):L("Not set up","Не настроен"))+'</span><button data-act="aicfg">'+L("Connect AI","Подключить ИИ")+'</button><button data-act="chatcfg">'+L("Chat link","Ссылка на чат")+'</button></section>'+
-      '<section class="card col"><b>'+L("Setup video","Видео по настройке")+'</b><span class="mute">'+(setup.done?L("Everything is set up","Всё настроено"):L("Steps left: ","Осталось шагов: ")+setupSteps().filter(function(x){return !x;}).length)+'</span><button data-act="guide">'+L("Open","Открыть")+'</button></section></div>';
+      '<section class="card col"><b>'+L("Setup video","Видео по настройке")+'</b><span class="mute">'+(setup.done?L("Everything is set up","Всё настроено"):L("Steps left: ","Осталось шагов: ")+setupSteps().filter(function(x){return !x;}).length)+'</span><button data-act="guide">'+L("Open","Открыть")+'</button><button data-act="news">'+L("What's new","Что нового")+'</button></section></div>';
     return page(body,'<button class="big" data-act="padd"'+(planLoaded?"":" disabled")+'>'+L("Add exercise","Добавить упражнение")+'</button>')+navHtml();
   }
 };
@@ -805,7 +809,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.tag
 /* ---------- sheets ---------- */
 var sheetActions={};
 function openSheet(html,actions){sheet.firstElementChild.innerHTML=html;sheetActions=actions||{};sheet.hidden=false;sheet.firstElementChild.scrollTop=0;}
-function closeSheet(){sheet.hidden=true;sheet.firstElementChild.innerHTML="";refreshGuide();}
+function closeSheet(){if(newsOpen){newsOpen=false;ls("news",NEWS[0].id);}sheet.hidden=true;sheet.firstElementChild.innerHTML="";refreshGuide();}
 function cancelBtn(){return '<button class="ghost" data-s="close">'+L("Cancel","Отмена")+'</button>';}
 function confirmSheet(title,label,fn){openSheet('<h2>'+esc(title)+'</h2><button class="danger" data-s="ok">'+esc(label)+'</button>'+cancelBtn(),{ok:function(){closeSheet();fn();}});}
 sheet.addEventListener("click",function(e){
@@ -1114,7 +1118,7 @@ guide.addEventListener("click",function(ev){
   var b=ev.target.closest("[data-g]"); if(!b) return;
   var g=b.dataset.g, v=$("video",guide);
   if(g==="sound"){v.muted=false;v.currentTime=0;v.controls=true;b.hidden=true;v.play().catch(function(){b.hidden=false;});return;}
-  if(g==="close"){closeGuide();return;}
+  if(g==="close"){closeGuide();showNews();return;}
   if(g==="lang"){setLang(b.dataset.v);drawGuide();return;}
   if(g==="film"){ls("film",b.dataset.v);drawGuide();return;}
   if(!v.paused) v.pause();
@@ -1128,7 +1132,19 @@ guide.addEventListener("click",function(ev){
   refreshGuide();
 });
 /* A running workout is never interrupted. */
-function autoGuide(){if(!setup.done&&!active()) openGuide();}
+function autoGuide(){if(!setup.done&&!active()) openGuide(); else showNews();}
+/* Updates this phone has not shown yet; with all=true the whole list. */
+var newsOpen=false;
+function showNews(all){
+  var seen=ls("news")||0, list=NEWS.filter(function(x){return all||x.id>seen;});
+  if(!list.length||!sheet.hidden) return;
+  var days=[];
+  list.forEach(function(x){var d=days[days.length-1];if(!d||d.date!==x.date)days.push(d={date:x.date,items:[]});d.items=d.items.concat(x[LANG()]||x.en);});
+  openSheet('<h2>'+L("What's new","Что нового")+'</h2>'+days.map(function(d){
+    return '<b class="mute">'+fullDate(d.date)+'</b><ul class="news">'+d.items.map(function(t){return '<li>'+esc(t)+'</li>';}).join("")+'</ul>';}).join("")+
+    '<button class="big" data-s="close">'+L("Got it","Понятно")+'</button>');
+  newsOpen=true;
+}
 var hiddenAt=0;
 document.addEventListener("visibilitychange",function(){
   if(document.hidden){hiddenAt=Date.now();return;}
@@ -1185,6 +1201,7 @@ app.addEventListener("click",function(ev){
   else if(a==="chatcfg") chatSheet();
   else if(a==="aicfg") aiSheet();
   else if(a==="guide") openGuide();
+  else if(a==="news") showNews(true);
   else if(a==="tochat") toChat(b);
   else if(a==="padd") pickSheet(L("Choose an exercise","Выбери упражнение"),"",function(x){planSheet(null,x);});
   else if(a==="dayadd") addDay();

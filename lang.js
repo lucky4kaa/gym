@@ -227,6 +227,8 @@
     ["Workout time", "Час тренування", "Trainingstijd"],
     ["Workout time: ", "Час тренування: ", "Trainingstijd: "],
     ["Workout time, minutes", "Час тренування, хвилин", "Trainingstijd, minuten"],
+    ["What's new", "Що нового", "Wat is er nieuw"],
+    ["Got it", "Зрозуміло", "Begrepen"],
     ["Rest timer", "Таймер відпочинку", "Rusttimer"],
     ["Rest timer: ", "Таймер відпочинку: ", "Rusttimer: "],
     ["Rest timer settings", "Налаштування таймера відпочинку", "Instellingen rusttimer"],
