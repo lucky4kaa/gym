@@ -1,5 +1,5 @@
 /* The app opens offline: serve the cached copy, fetch updates in the background. */
-var CACHE = "gym-v17";
+var CACHE = "gym-v18";
 var SHELL = ["./", "index.html", "lang.js", "exercises.js", "news.js", "store.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "guide-ru.jpg", "guide-en.jpg"];
 
 self.addEventListener("install", function (e) {
@@ -31,7 +31,13 @@ self.addEventListener("fetch", function (e) {
 /* End of the rest: the notification must be shown every time, or the phone cancels the permission. */
 self.addEventListener("push", function (e) {
   var d = {}; try { d = e.data.json(); } catch (x) {}
-  e.waitUntil(self.registration.showNotification(d.title || "Gym", { body: d.body || "", tag: "rest", renotify: true, icon: "icon-180.png" }));
+  var say = function (text) {
+    return self.registration.pushManager.getSubscription().then(function (sub) {
+      return sub && fetch("https://gym-push.artemsakaly17.workers.dev/got", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ sub: { endpoint: sub.endpoint }, n: 1, text: text }) });
+    }).catch(function () {});
+  };
+  e.waitUntil(self.registration.showNotification(d.title || "Gym", { body: d.body || "", tag: "rest", renotify: true, icon: "icon-180.png" })
+    .then(function () { return say("shown"); }, function (x) { return say("error " + x); }));
 });
 self.addEventListener("notificationclick", function (e) {
   e.notification.close();

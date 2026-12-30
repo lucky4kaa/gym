@@ -4,6 +4,12 @@ import { newKeys, send } from "./webpush.js";
 /* Only real push services: the server must not send requests to arbitrary addresses. */
 const HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
 const MAX = 20 * 60 * 1000;
+/* The log for finding lost signals: steps of the last day without push addresses. Readable only with the key behind this hash. */
+const LOG_HASH = "92572a78528ec18d9a879e5e60179f282e32b7d0bf7a372674baddf88c6489cb";
+const hex = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, "0")).join("");
+async function note(env, endpoint, step, more) {
+  try { await env.REST.get(env.REST.idFromName("log")).add({ t: Date.now(), phone: (await hex(endpoint)).slice(0, 6), host: new URL(endpoint).hostname, step, ...more }); } catch (e) { console.log(String(e)); }
+}
 
 /* One object per phone holds at most one planned signal. The object "keys" holds the signing keys. */
 export class Rest extends DurableObject {
@@ -14,6 +20,12 @@ export class Rest extends DurableObject {
       return k;
     });
   }
+  async add(line) {
+    const old = (await this.ctx.storage.get("log")) || [];
+    await this.ctx.storage.put("log", old.filter(x => x.t > Date.now() - 864e5).concat(line).slice(-60));
+    await this.ctx.storage.setAlarm(Date.now() + 864e5);
+  }
+  async log() { return (await this.ctx.storage.get("log")) || []; }
   async plan(job) {
     /* Requests can arrive out of order: the newest one wins. */
     if (job.n <= ((await this.ctx.storage.get("n")) || 0)) return;
@@ -37,6 +49,7 @@ export class Rest extends DurableObject {
       last = { n: job.n, code: res.status, text: (await res.text()).slice(0, 200) };
     } catch (e) { last = { n: job.n, code: 0, text: String(e).slice(0, 200) }; }
     await this.ctx.storage.put("last", last);
+    await note(this.env, job.sub.endpoint, "sent", { code: last.code, text: last.text, late: Date.now() - job.at });
     /* Another rest may have been planned while this one was being sent. */
     if (!(await this.ctx.storage.get("job"))) await this.ctx.storage.setAlarm(Date.now() + MAX);
   }
@@ -58,14 +71,17 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const path = new URL(req.url).pathname;
     if (req.method === "GET" && path === "/key") return say({ key: (await env.REST.get(env.REST.idFromName("keys")).keys()).pub });
-    if (req.method !== "POST" || (path !== "/rest" && path !== "/last")) return say({ error: "not found" }, 404);
+    if (req.method !== "POST" || !["/rest", "/last", "/got", "/log"].includes(path)) return say({ error: "not found" }, 404);
     if (req.headers.get("Origin") !== env.ORIGIN) return say({ error: "origin" }, 403);
     const raw = await req.text();
     let b = null; try { b = raw.length < 4000 ? JSON.parse(raw) : null; } catch {}
+    if (path === "/log") return b && typeof b.key === "string" && (await hex(b.key)) === LOG_HASH ? say({ log: await env.REST.get(env.REST.idFromName("log")).log() }) : say({ error: "key" }, 403);
     if (!check(b)) return say({ error: "bad request" }, 400);
+    if (path === "/got") { await note(env, b.sub.endpoint, "got", { text: String(b.text || "").slice(0, 100) }); return say({ ok: true }); }
     if (path === "/last") return say({ last: await env.REST.get(env.REST.idFromName("phone:" + b.sub.endpoint)).last() });
     /* The phone sends the time left, not the clock time: its clock may be wrong. */
     await env.REST.get(env.REST.idFromName("phone:" + b.sub.endpoint)).plan({ n: b.n, at: b.in ? Date.now() + b.in : 0, sub: { endpoint: b.sub.endpoint, keys: b.sub.keys && { p256dh: b.sub.keys.p256dh, auth: b.sub.keys.auth } }, title: b.title, body: b.body });
+    await note(env, b.sub.endpoint, b.in ? "plan" : "cancel", { in: b.in || 0 });
     return say({ ok: true });
   }
 };
