@@ -1,6 +1,11 @@
 /* The "What's new" list. With every release that people will notice, add an entry ON TOP with the next id and all four languages.
    Everyone sees only the entries they have not seen yet; the last seen id is kept on the phone. */
 window.NEWS = [
+  { id: 5, date: "2026-12-30",
+    en: ["Sound with the screen off: turn it on in “Rest timer”. It works without internet, but stops music from other apps."],
+    ru: ["Звук при выключенном экране: включается в «Таймере отдыха». Работает без интернета, но останавливает музыку из других приложений."],
+    uk: ["Звук при вимкненому екрані: вмикається в «Таймері відпочинку». Працює без інтернету, але зупиняє музику з інших застосунків."],
+    nl: ["Geluid met het scherm uit: zet dit aan bij ‘Rusttimer’. Het werkt zonder internet, maar stopt muziek van andere apps."] },
   { id: 4, date: "2026-12-30",
     en: ["Notification at the end of a rest, even when the phone is locked. Turn it on in “Rest timer” during a workout.", "A louder sound at the end of a rest.", "This list: after an update you see here what has changed."],
     ru: ["Уведомление в конце отдыха, даже если экран заблокирован. Включается в «Таймере отдыха» во время тренировки.", "Более громкий звук в конце отдыха.", "Этот список: после обновления здесь видно, что изменилось."],
