@@ -212,7 +212,7 @@ var DEFAULT_PLAN = {days:[
 var $ = function(s,r){return (r||document).querySelector(s);};
 var app = $("#app"), sheet = $("#sheet");
 /* Nothing is new for someone who opens the app for the first time. */
-try{if(!Object.keys(localStorage).some(function(k){return k.indexOf("gym.")===0&&k!=="gym.lang";})) ls("news",NEWS[0].id);}catch(x){}
+try{if(!Object.keys(localStorage).some(function(k){return k.indexOf("gym.")===0&&k!=="gym.lang"&&k!=="gym.visit";})) ls("news",NEWS[0].id);}catch(x){}
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function clone(o){return JSON.parse(JSON.stringify(o));}
 function ls(k,v){try{ if(v===undefined) return JSON.parse(localStorage.getItem("gym."+k)); if(v===null) localStorage.removeItem("gym."+k); else localStorage.setItem("gym."+k,JSON.stringify(v)); }catch(e){return null;}}
@@ -451,12 +451,13 @@ function connect(){
       if(snap.size===1000&&!paging){paging=true;loadOlder(snap.docs[999].data().date);}
       loaded=true;clearTimeout(slow);if(!denied&&!Object.keys(outbox).length)problem="";
       flushAll();render(true);
-      if(!connect.shown){connect.shown=true;autoGuide();}
+      if(!connect.shown){connect.shown=true;autoGuide();visit();}
     },fail);
     db.doc("meta/plan").onSnapshot(function(doc){
       if(doc.exists) server["meta/plan"]=doc.data(); else delete server["meta/plan"];
       planLoaded=true;render(true);
     },fail);
+    db.doc("meta/owner").onSnapshot(function(doc){server["meta/owner"]=doc.exists?doc.data():null;render(true);},function(){});
     ["coach","plans","single"].forEach(function(kind){db.collection(kind).onSnapshot(function(snap){
       for(var k in server) if(k.indexOf(kind+"/")===0) delete server[k];
       snap.docs.forEach(function(doc){server[kind+"/"+doc.id]=doc.data();});
@@ -671,6 +672,33 @@ function post(path,data){
   var o={method:"POST",keepalive:true,headers:{"Content-Type":"text/plain"},body:JSON.stringify(data)};
   return fetch(PUSH+path,o).catch(function(){delete o.keepalive;return fetch(PUSH+path,o);});
 }
+/* Anonymous counter of users: once a day a random number, nothing about the person. Only real use counts: an installed app or a recorded workout.
+   It waits until the list of updates, which tells about it, has been read. */
+function visit(){
+  var v=ls("visit")||{};
+  if(v.off||v.day===today()||!PUSH||location.hostname!=="lucky4kaa.github.io"||(ls("news")||0)<7||!(installed()||doneList().length)) return;
+  if(!v.id) v.id=Array.from(crypto.getRandomValues(new Uint8Array(16)),function(x){return ("0"+x.toString(16)).slice(-2);}).join("");
+  ls("visit",v);
+  post("/hit",{id:v.id}).then(function(r){if(r.ok){v=ls("visit")||{};if(!v.off){v.day=today();ls("visit",v);}}},function(){});
+}
+function visitSwitch(on){
+  var v=ls("visit")||{};
+  if(on){ls("visit",{});visit();return;}
+  ls("visit",{off:true});
+  if(v.id) post("/hit",{id:v.id,off:true}).catch(function(){});
+}
+/* The number of users: the key lies only in the owner's private data, the server refuses everyone else. */
+var users=null, usersAt=0;
+function usersHtml(){
+  var o=server["meta/owner"]; if(!o||!o.key||!PUSH) return "";
+  if(Date.now()-usersAt>60000){
+    usersAt=Date.now();
+    post("/stats",{key:o.key}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(d){users=d;},function(){users=users||{};}).then(function(){if(ui.screen==="plan")render(true);});
+  }
+  var row=function(t,n){return '<div class="row" style="justify-content:space-between"><span>'+t+'</span><b>'+n+'</b></div>';};
+  return '<section class="card col"><b>'+L("App users","Пользователи приложения")+'</b><span class="mute">'+L("Only you see this","Видишь только ты")+'</span>'+(!users?'<span class="mute">'+L("Loading…","Загружаю…")+'</span>':users.total==null?'<span class="mute">'+L("Could not load. Check the internet.","Не загрузилось. Проверь интернет.")+'</span>':
+    row(L("Today","Сегодня"),users.today)+row(L("Last 7 days","За 7 дней"),users.week)+row(L("Last 30 days","За 30 дней"),users.month)+row(L("New in 7 days","Новых за 7 дней"),users.fresh)+row(L("All time","Всего"),users.total))+'</section>';
+}
 function clearNotes(){navigator.serviceWorker.ready.then(function(reg){return reg.getNotifications?reg.getNotifications():[];}).then(function(l){l.forEach(function(x){x.close();});}).catch(function(){});}
 /* What the push service of the phone answered to the last notification. */
 function lastSignal(n){return post("/last",{sub:pushSub,n:n}).then(function(r){return r.json();}).then(function(d){return d.last&&d.last.n===n?d.last:null;});}
@@ -706,7 +734,7 @@ function tick(){
   box.querySelectorAll("[data-d]").forEach(function(b){b.hidden=over;});
 }
 setInterval(tick,250);
-document.addEventListener("visibilitychange",function(){if(document.hidden)flushAll();else{tick();flushAll();if(ui.screen==="home"){pickedDay=null;render(true);}}});
+document.addEventListener("visibilitychange",function(){if(document.hidden)flushAll();else{tick();flushAll();if(loaded)visit();if(ui.screen==="home"){pickedDay=null;render(true);}}});
 window.addEventListener("online",function(){flushAll();});
 window.addEventListener("pagehide",flushAll);
 
@@ -842,9 +870,10 @@ var screens={
       '<div class="week" role="group" aria-label="'+L("Weekday","День недели")+'">'+[1,2,3,4,5,6,0].map(function(x){var on=weekday(P.days,d)===x;return '<button data-act="pwd" data-v="'+x+'" class="'+(on?"on":"")+'" aria-pressed="'+on+'"'+off+'>'+WD[LANG()][x]+'</button>';}).join("")+'</div>'+
       (P.days[d].exercises.length?rows(P.days[d].exercises):'<p class="mute">'+L("No exercises yet. Add the first one.","Упражнений пока нет. Добавь первое.")+'</p>')+
       '<div class="row"><button class="ghost grow" data-act="dayadd"'+(planLoaded&&P.days.length<7?"":" disabled")+'>'+L("+ day","+ день")+'</button><button class="ghost grow" data-act="daydrop"'+(planLoaded&&P.days.length>1?"":" disabled")+'>'+L("− day","− день")+'</button></div>'+
-      '<section class="card col"><b>'+L("Account","Аккаунт")+'</b>'+(gymSync.repo()?'<span>'+esc(gymSync.repo())+'</span>':"")+'<span class="mute" id="syncst">'+esc(gymSync.status())+'</span><button data-act="sync">'+(gymSync.repo()?L("Manage account","Управление аккаунтом"):L("Sign in","Войти"))+'</button></section>'+
+      usersHtml()+'<section class="card col"><b>'+L("Account","Аккаунт")+'</b>'+(gymSync.repo()?'<span>'+esc(gymSync.repo())+'</span>':"")+'<span class="mute" id="syncst">'+esc(gymSync.status())+'</span><button data-act="sync">'+(gymSync.repo()?L("Manage account","Управление аккаунтом"):L("Sign in","Войти"))+'</button></section>'+
       '<section class="card col"><b>'+L("AI coach","ИИ-тренер")+'</b><span class="mute">'+(chatLink()?L("Link saved","Ссылка сохранена"):L("Not set up","Не настроен"))+'</span><button data-act="aicfg">'+L("Connect AI","Подключить ИИ")+'</button><button data-act="chatcfg">'+L("Chat link","Ссылка на чат")+'</button></section>'+
-      '<section class="card col"><b>'+L("Setup video","Видео по настройке")+'</b><span class="mute">'+(setup.done?L("Everything is set up","Всё настроено"):L("Steps left: ","Осталось шагов: ")+setupSteps().filter(function(x){return !x;}).length)+'</span><button data-act="guide">'+L("Open","Открыть")+'</button><button data-act="news">'+L("What's new","Что нового")+'</button></section></div>';
+      '<section class="card col"><b>'+L("Setup video","Видео по настройке")+'</b><span class="mute">'+(setup.done?L("Everything is set up","Всё настроено"):L("Steps left: ","Осталось шагов: ")+setupSteps().filter(function(x){return !x;}).length)+'</span><button data-act="guide">'+L("Open","Открыть")+'</button><button data-act="news">'+L("What's new","Что нового")+'</button></section>'+
+      '<section class="card col"><label class="check"><input type="checkbox" id="vis"'+((ls("visit")||{}).off?"":" checked")+'>'+L("Count me as a user","Учитывать меня в числе пользователей")+'</label><span class="mute">'+L("Once a day the app sends a random number, without your name, account or workouts.","Раз в день приложение отправляет случайный номер: без имени, аккаунта и тренировок.")+'</span></section></div>';
     return page(body,add)+navHtml();
   }
 };
@@ -891,7 +920,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.tag
 /* ---------- sheets ---------- */
 var sheetActions={};
 function openSheet(html,actions){sheet.firstElementChild.innerHTML=html;sheetActions=actions||{};sheet.hidden=false;sheet.firstElementChild.scrollTop=0;}
-function closeSheet(){if(newsOpen){newsOpen=false;ls("news",NEWS[0].id);}sheet.hidden=true;sheet.firstElementChild.innerHTML="";refreshGuide();}
+function closeSheet(){if(newsOpen){newsOpen=false;ls("news",NEWS[0].id);visit();}sheet.hidden=true;sheet.firstElementChild.innerHTML="";refreshGuide();}
 function cancelBtn(){return '<button class="ghost" data-s="close">'+L("Cancel","Отмена")+'</button>';}
 function confirmSheet(title,label,fn){openSheet('<h2>'+esc(title)+'</h2><button class="danger" data-s="ok">'+esc(label)+'</button>'+cancelBtn(),{ok:function(){closeSheet();fn();}});}
 sheet.addEventListener("click",function(e){
@@ -939,7 +968,7 @@ function restSheet(){
       '<label class="check"><input type="checkbox" id="ron"'+(c.on?" checked":"")+'>'+L("Start after a set","Запускать после подхода")+'</label>'+
       '<label class="check"><input type="checkbox" id="rsnd"'+(c.sound?" checked":"")+'>'+L("Sound at the end","Звук в конце")+'</label>'+
       (c.sound?'<label class="check"><input type="checkbox" id="rbg"'+(c.bg?" checked":"")+'>'+L("Sound with the screen off","Звук при выключенном экране")+'</label><p class="mute">'+(c.bg?bgmsg||L("Music from other apps stops during the rest.","Музыка из других приложений на время отдыха остановится."):L("Works without internet, but stops music from other apps.","Работает без интернета, но останавливает музыку из других приложений."))+'</p>':"")+
-      (PUSH?'<label class="check"><input type="checkbox" id="rpush"'+(c.push?" checked":"")+'>'+L("Notify when the phone is locked","Уведомление при заблокированном экране")+'</label>'+(msg?'<p class="mute" role="status">'+msg+'</p>':"")+(c.push?'<button data-s="ptest">'+L("Test the notification","Проверить уведомление")+'</button>':"")+'<p class="mute">Gym v20</p>':"")+
+      (PUSH?'<label class="check"><input type="checkbox" id="rpush"'+(c.push?" checked":"")+'>'+L("Notify when the phone is locked","Уведомление при заблокированном экране")+'</label>'+(msg?'<p class="mute" role="status">'+msg+'</p>':"")+(c.push?'<button data-s="ptest">'+L("Test the notification","Проверить уведомление")+'</button>':"")+'<p class="mute">Gym v21</p>':"")+
       (c.on?'<div class="chips">'+opts.map(function(o){return '<button data-s="sec" data-v="'+o+'" class="'+(o===c.sec?"on":"")+'" aria-pressed="'+(o===c.sec)+'">'+(o?mmss(o):L("From the plan","По плану")+(own?" ("+mmss(own)+")":""))+'</button>';}).join("")+'</div>'+
       '<label>'+L("Your own time, seconds","Своё время, секунд")+'<input id="rsec" inputmode="numeric" placeholder="–" value="'+(c.sec||"")+'"></label>'+
       '<p class="mute">'+(c.sec?L("The same rest after every exercise.","Одинаковый отдых после всех упражнений."):L("Every exercise has its own rest. Change it in the Plan tab.","У каждого упражнения свой отдых. Меняется во вкладке «План»."))+'</p>':"")+
@@ -1381,6 +1410,7 @@ app.addEventListener("click",function(ev){
   else if(a==="daydrop") dropDay();
   else if(a==="pup"||a==="pdown") editPlan(function(l){var j=a==="pup"?n-1:n+1;var t=l[n];l[n]=l[j];l[j]=t;});
 });
+app.addEventListener("change",function(ev){if(ev.target.id==="vis")visitSwitch(ev.target.checked);});
 app.addEventListener("input",function(ev){
   var t=ev.target;
   if(t.dataset.k){

@@ -6,6 +6,9 @@ const HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozi
 const MAX = 20 * 60 * 1000;
 /* The log for finding lost signals: steps of the last day without push addresses. Readable only with the key behind this hash. */
 const LOG_HASH = "92572a78528ec18d9a879e5e60179f282e32b7d0bf7a372674baddf88c6489cb";
+/* The number of users is readable only with the key behind this hash. */
+const STATS_HASH = "97bb41617c8dc675337b950118e1d6870ce7240939512646b9fef2b6dcd9a0b2";
+const day = shift => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(Date.now() - shift * 864e5);
 const hex = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, "0")).join("");
 async function note(env, endpoint, step, more) {
   try { await env.REST.get(env.REST.idFromName("log")).add({ t: Date.now(), phone: (await hex(endpoint)).slice(0, 6), host: new URL(endpoint).hostname, step, ...more }); } catch (e) { console.log(String(e)); }
@@ -35,6 +38,19 @@ export class Rest extends DurableObject {
       await this.ctx.storage.delete("job");
       await this.ctx.storage.setAlarm(Date.now() + MAX);
     }
+  }
+  /* Anonymous counter (object "stats"): a random number of a phone, its first and its last day. Nothing else is known or stored. */
+  async hit(id, off) {
+    const k = "u:" + id;
+    if (off) { await this.ctx.storage.delete(k); return; }
+    const old = await this.ctx.storage.get(k), now = day(0);
+    if (old && old.l === now) return;
+    if (!old && (await this.ctx.storage.list({ prefix: "u:" })).size >= 20000) return;
+    await this.ctx.storage.put(k, { f: old ? old.f : now, l: now });
+  }
+  async stats() {
+    const all = [...(await this.ctx.storage.list({ prefix: "u:" })).values()], since = (f, n) => all.filter(x => x[f] >= day(n - 1)).length;
+    return { today: since("l", 1), week: since("l", 7), month: since("l", 30), total: all.length, fresh: since("f", 7) };
   }
   /* How the last signal went, so that the app can explain a missing notification. */
   async last() { return (await this.ctx.storage.get("last")) || null; }
@@ -71,11 +87,18 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const path = new URL(req.url).pathname;
     if (req.method === "GET" && path === "/key") return say({ key: (await env.REST.get(env.REST.idFromName("keys")).keys()).pub });
-    if (req.method !== "POST" || !["/rest", "/last", "/got", "/log"].includes(path)) return say({ error: "not found" }, 404);
+    if (req.method !== "POST" || !["/rest", "/last", "/got", "/log", "/hit", "/stats"].includes(path)) return say({ error: "not found" }, 404);
     if (req.headers.get("Origin") !== env.ORIGIN) return say({ error: "origin" }, 403);
     const raw = await req.text();
     let b = null; try { b = raw.length < 4000 ? JSON.parse(raw) : null; } catch {}
     if (path === "/log") return b && typeof b.key === "string" && (await hex(b.key)) === LOG_HASH ? say({ log: await env.REST.get(env.REST.idFromName("log")).log() }) : say({ error: "key" }, 403);
+    const stats = () => env.REST.get(env.REST.idFromName("stats"));
+    if (path === "/stats") return b && typeof b.key === "string" && (await hex(b.key)) === STATS_HASH ? say(await stats().stats()) : say({ error: "key" }, 403);
+    if (path === "/hit") {
+      if (!b || !/^[0-9a-f]{32}$/.test(b.id)) return say({ error: "bad request" }, 400);
+      await stats().hit(b.id, b.off === true);
+      return say({ ok: true });
+    }
     if (!check(b)) return say({ error: "bad request" }, 400);
     if (path === "/got") { await note(env, b.sub.endpoint, "got", { text: String(b.text || "").slice(0, 100) }); return say({ ok: true }); }
     if (path === "/last") return say({ last: await env.REST.get(env.REST.idFromName("phone:" + b.sub.endpoint)).last() });

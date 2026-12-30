@@ -289,7 +289,7 @@
         state = { docs: {}, gone: {} };
         return persist();
       }).then(function () {
-        Object.keys(localStorage).forEach(function (k) { if (k.indexOf("gym.") === 0 && k !== "gym.lang") localStorage.removeItem(k); });
+        Object.keys(localStorage).forEach(function (k) { if (k.indexOf("gym.") === 0 && k !== "gym.lang" && k !== "gym.visit") localStorage.removeItem(k); });
       });
     },
     /* Instructions for the person's own AI, in their own repository. Existing files are left alone. */

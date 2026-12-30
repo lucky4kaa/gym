@@ -1,6 +1,11 @@
 /* The "What's new" list. With every release that people will notice, add an entry ON TOP with the next id and all four languages.
    Everyone sees only the entries they have not seen yet; the last seen id is kept on the phone. */
 window.NEWS = [
+  { id: 7, date: "2026-12-31",
+    en: ["Anonymous user counter: once a day the app sends a random number, without your name, account or workouts. You can turn it off at the bottom of the Plan tab."],
+    ru: ["Анонимный счётчик пользователей: раз в день приложение отправляет случайный номер, без имени, аккаунта и тренировок. Отключить можно внизу вкладки «План»."],
+    uk: ["Анонімний лічильник користувачів: раз на день застосунок надсилає випадковий номер, без імені, акаунта й тренувань. Вимкнути можна внизу вкладки «План»."],
+    nl: ["Anonieme gebruikersteller: één keer per dag stuurt de app een willekeurig nummer, zonder je naam, account of trainingen. Uitzetten kan onderaan bij ‘Schema’."] },
   { id: 6, date: "2026-12-30",
     en: ["Several plans: create your own and switch between them in the Plan tab. Your history stays.", "Your own title for every training day.", "Workouts outside the plan: put one together and start it from Home on any day.", "If your coach moves a workout, Home and the calendar show the new day."],
     ru: ["Несколько планов: создавай свои и переключайся между ними во вкладке «План». История сохраняется.", "Своё название для каждого дня.", "Тренировки вне плана: собери свою и запускай с главной в любой день.", "Если тренер перенёс тренировку, главная и календарь показывают новый день."],
