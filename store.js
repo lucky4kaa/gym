@@ -123,7 +123,7 @@
     "",
     "`{ \"docs\": { \"workouts/<id>\": {...}, \"meta/plan\": {...}, \"coach/<date>\": {...} }, \"gone\": {...} }`",
     "",
-    "- A workout has `date`, `day`, `status` (`active` or `done`) and `exercises[].sets[]` with `w` (kg), `r` (reps), `done`; an exercise can have `note` and `replaced`.",
+    "- A workout has `date`, `day`, `status` (`active` or `done`) and `exercises[].sets[]` with `w` (kg), `r` (reps), `done`; an exercise can have `note` and `replaced`. `duration` is the workout time in seconds.",
     "- `meta/plan`: `days[].exercises[]` with `sets`, `min`, `max` reps and `rest` seconds. Names are in English.",
     "",
     "## Writing",
