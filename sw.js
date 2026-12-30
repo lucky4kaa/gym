@@ -1,6 +1,6 @@
 /* The app opens offline: serve the cached copy, fetch updates in the background. */
-var CACHE = "gym-v11";
-var SHELL = ["./", "index.html", "lang.js", "store.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "guide-ru.jpg", "guide-en.jpg"];
+var CACHE = "gym-v12";
+var SHELL = ["./", "index.html", "lang.js", "exercises.js", "store.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "guide-ru.jpg", "guide-en.jpg"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL.map(function (u) { return new Request(u, { cache: "reload" }); })); }).then(function () { return self.skipWaiting(); }));

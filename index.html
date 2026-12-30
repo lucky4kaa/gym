@@ -115,6 +115,13 @@ header.bar{flex:none;padding:8px 16px 0;display:flex;flex-direction:column;gap:8
 .week button.on{background:var(--text);color:var(--bg)}
 .pl{display:grid;grid-template-columns:1fr 48px 48px;gap:6px}
 .pl>button:first-child{text-align:left;padding:8px 10px;background:var(--card);line-height:1.25;font-size:15px}
+.pickrow{text-align:left;padding:8px 10px;background:var(--raise);line-height:1.25;font-size:15px;min-height:72px}
+.pickrow .pic{background:var(--bg)}
+.pickrow small{font:500 13px var(--body);color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:40px;padding:0 11px;font-size:13px;color:var(--mute);border-radius:12px}
+.chips button.on{background:var(--text);color:var(--bg)}
+#sheet .pic{flex:none}
 .pl small{font:500 13px var(--body);color:var(--mute)}
 .chart{width:100%;height:auto;display:block;margin-top:10px}
 .chart text{fill:var(--mute);font:600 13px var(--num)}
@@ -125,6 +132,7 @@ header.bar{flex:none;padding:8px 16px 0;display:flex;flex-direction:column;gap:8
 .pic .b{stroke:var(--text);stroke-width:4.5}
 .pic .h{fill:var(--text)}
 .pic .e{stroke:#69748a;stroke-width:3}
+.pic circle.e{fill:none}
 .pic .w{stroke:var(--accent);stroke-width:4}
 .dose{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font:600 14px var(--body);color:var(--mute)}
 .pips{display:flex;gap:3px}
@@ -178,6 +186,7 @@ label input{margin-top:4px}
 <div id="guide" hidden><div></div></div>
 <div id="sheet" hidden><div></div></div>
 <script src="lang.js"></script>
+<script src="exercises.js"></script>
 <script src="store.js"></script>
 <script>
 (function(){
@@ -203,14 +212,17 @@ function fullDate(iso){var y=String(iso).split("-")[0];return short(iso)+(/^(en|
 function dayName(n){return L("Day ","День ")+n;}
 /* Stored names are always English, translation happens on screen only. */
 var EX_RU={"Barbell Back Squat":"Приседания со штангой","Barbell Bench Press":"Жим штанги лёжа","Incline Barbell Bench Press":"Жим штанги на наклонной","Seated Cable Row":"Тяга нижнего блока сидя","Dumbbell Lateral Raise":"Махи гантелями в стороны","Cable Tricep Pushdown":"Разгибание рук на блоке","Standing Calf Raise":"Подъёмы на носки стоя","Back Extension":"Гиперэкстензия","Lat Pulldown":"Тяга верхнего блока","Incline Dumbbell Press":"Жим гантелей на наклонной","Reverse Pec Deck":"Обратная «бабочка»","Dumbbell Bicep Curl":"Сгибание рук с гантелями","Overhead Cable Tricep Extension":"Разгибание из-за головы на блоке","Leg Press":"Жим ногами","Single Arm Dumbbell Row":"Тяга гантели одной рукой","Leg Curl":"Сгибание ног","Cable Bicep Curl":"Сгибание рук на блоке","Cable Crunch":"Скручивания на блоке"};
-EX.ru=EX_RU;EX.en={};
+LIB.forEach(function(e){EX_RU[e.name]=EX_RU[e.name]||e.ru;});EX.ru=EX_RU;EX.en={};
 function exName(n){return EX[LANG()][n]||n;}
 function canon(s){var t=s.trim().toLowerCase();for(var k in EX_RU)if(k.toLowerCase()===t||["ru","uk","nl"].some(function(l){return EX[l][k].toLowerCase()===t;}))return k;return s.trim();}
 function setText(s){return fmt(s.w||0)+"×"+(s.r==null?"–":s.r);}
-function step(name){return /barbell|leg press/i.test(name)?2.5:1;}
+function step(name){var e=LIBMAP[name];return (e?/[bs]/.test(e.eq):/barbell/i.test(name))||/leg press/i.test(name)?2.5:1;}
+function T4(a){return a[{en:0,ru:1,uk:2,nl:3}[LANG()]];}
+function unitOf(name){return (LIBMAP[name]||{}).unit||"";}
 /* n coloured pips = n sets, followed by "6–8 reps" */
 function dose(n,e){
-  var reps=e.min+(e.max>e.min?"–"+e.max:""), few=e.max%10>1&&e.max%10<5&&(e.max<12||e.max>14), word={en:"reps",ru:few?"раза":"раз",uk:few?"рази":"разів",nl:"herh."}[LANG()], by=/^(ru|uk)$/.test(LANG())?"по ":"", arm=e.perArm?L(" per arm"," на руку"):"";
+  var reps=e.min+(e.max>e.min?"–"+e.max:""), few=e.max%10>1&&e.max%10<5&&(e.max<12||e.max>14), word={en:"reps",ru:few?"раза":"раз",uk:few?"рази":"разів",nl:"herh."}[LANG()], by=/^(ru|uk)$/.test(LANG())?"по ":"", arm=e.perArm?L(" per side"," на сторону"):"", u=unitOf(e.name);
+  if(u) word=u==="s"?L("sec","сек"):L("min","мин");
   var pips="";for(var i=0;i<n;i++)pips+="<i></i>";
   return '<span class="dose" role="img" aria-label="'+L("Sets: "+n+", ","Подходов: "+n+", по ")+reps+' '+word+arm+'"><span class="pips">'+pips+'</span>'+by+'<b>'+reps+'</b> '+word+arm+'</span>';
 }
@@ -260,7 +272,92 @@ function picKey(name){
   if(/crunch/.test(n))return "crunch";
   return "other";
 }
-function pic(name){return '<svg class="pic" viewBox="0 0 64 64" aria-hidden="true">'+PICS[picKey(name)]+'</svg>';}
+/* Library pictures. The weight depends on the equipment: plate, dumbbell, kettlebell, handle. */
+var KB=function(x,y){return W("M"+(x-4)+" "+(y-2)+"Q"+(x-5)+" "+(y-9)+" "+x+" "+(y-9)+"Q"+(x+5)+" "+(y-9)+" "+(x+4)+" "+(y-2))+'<circle cx="'+x+'" cy="'+(y+3)+'" r="6.5" fill="#ff6b2c"/>';};
+var GRIP=function(x,y){return W("M"+x+" "+(y-6)+"V"+(y+6));};
+function wt(q,x,y){return q==="b"||q==="p"?PLATE(x,y):q==="s"?E("M"+x+" 3V61")+PLATE(x,y):q==="d"?BELL(x,y):q==="k"?KB(x,y):q==="w"?"":GRIP(x,y);}
+var FLOOR=E("M6 60H58"), STAND=B("M32 20V41L25 59M32 41L39 59"), BENCH=E("M6 47H42M10 47V60M38 47V60");
+var DRAW={
+  squat:function(q){var f=/[dk]/.test(q);return FLOOR+B("M32 23L22 40L42 43L35 58H44")+B(f?"M32 24L36 35L43 30":"M32 24L40 33L34 22")+H(39,13)+(f?wt(q,48,30):wt(q,28,22));},
+  jump:function(){return B("M32 18L30 34L22 44L26 54M30 34L40 42L38 54")+B("M32 21L22 14M32 21L43 14")+H(33,9)+W("M50 54V38M45 43L50 38L55 43");},
+  wallsit:function(){return E("M10 4V60H58")+H(18,14)+B("M16 22V42H37V58")+B("M17 26L30 38");},
+  bench:function(q){return BENCH+H(11,38)+B("M19 41H37L49 37L52 58")+B("M23 40V20")+wt(q,23,15);},
+  incbar:function(q){return INCLINE+wt(q,32,13);}, incdb:function(q){return INCLINE+wt(q,32,13);},
+  flyd:function(q){return E("M24 48H40M32 48V60")+B("M29 42Q16 40 12 26M35 42Q48 40 52 26")+H(32,36)+wt(q,12,20)+wt(q,52,20);},
+  fly:function(){return E("M5 60V5M59 60V5")+STAND+H(32,11)+B("M32 23L18 30L14 24M32 23L46 30L50 24")+W("M6 12L14 23M58 12L50 23");},
+  pecdeck:function(){return E("M12 6H52M22 48H42M32 48V60")+H(32,16)+B("M32 24V45")+B("M32 27L17 30V17M32 27L47 30V17")+W("M23 12V25M41 12V25");},
+  chestm:function(){return E("M10 12V42H28M20 42V60M52 26H59V60")+H(20,13)+B("M20 21V41H37L41 58")+B("M21 25L32 32L46 26")+GRIP(49,26);},
+  rowm:function(){return E("M34 24V44M8 46H26M17 46V60M52 28H59V60")+H(20,13)+B("M20 21V44H37L41 58")+B("M21 25L18 36L44 28")+GRIP(47,28);},
+  pullover:function(q){return BENCH+H(18,37)+B("M25 41H40L50 38L53 58")+B("M27 40L17 26L10 24")+wt(q,8,20);},
+  pushup:function(){return FLOOR+H(54,27)+B("M48 31L28 42L8 55")+B("M46 32L45 57");},
+  plank:function(){return FLOOR+H(55,35)+B("M49 38L28 46L8 55")+B("M47 39L46 56H56");},
+  sideplank:function(){return FLOOR+H(50,24)+B("M46 30L28 44L8 56")+B("M45 31L48 56H56M44 32L38 14");},
+  climber:function(){return FLOOR+H(54,27)+B("M48 31L30 40L8 56M30 40L40 48L32 56")+B("M46 32L45 57");},
+  birddog:function(){return FLOOR+H(48,28)+B("M42 32H24L22 57M24 32L6 26")+B("M41 33L40 57M42 32L60 24");},
+  wheel:function(){return FLOOR+H(42,32)+B("M37 37L20 38L14 56H6")+B("M37 38L50 49")+PLATE(52,50);},
+  superman:function(){return FLOOR+H(44,44)+B("M37 49H26L8 42")+B("M38 48L56 38");},
+  dip:function(){return E("M13 34H25M39 34H51M15 34V60M49 34V60")+H(32,12)+B("M32 20V41L27 55M32 41L38 54")+B("M32 23L22 22L20 32M32 23L42 22L44 32");},
+  deadlift:function(q){return FLOOR+H(47,15)+B("M42 21L21 34L33 45L28 58H36")+B("M41 23L42 42")+wt(q,42,49);},
+  goodm:function(q){return FLOOR+H(51,22)+B("M45 25L23 30L30 45L27 58H35")+B("M43 26L48 34L40 22")+wt(q,40,19);},
+  row:function(q){return FLOOR+H(51,17)+B("M45 21L22 29L32 44L27 58H35")+B("M43 23L34 36L43 42")+wt(q,44,45);},
+  kick:function(q){return FLOOR+H(51,17)+B("M45 21L22 29L32 44L27 58H35")+B("M43 23L30 24L15 17")+wt(q,11,16);},
+  dbrow:function(q){return E("M30 43H60M34 43V59M57 43V59")+H(52,19)+B("M43 24L22 28L17 43L18 59M22 28L32 41H45M43 24L48 42")+B("M40 25L29 18L32 33")+wt(q,32,36);},
+  invrow:function(){return E("M8 14H56M12 14V60M52 14V60")+H(47,26)+B("M42 31L26 42L10 56")+B("M40 32L36 16")+W("M30 14H42");},
+  pulldown:function(q){return q==="w"?E("M8 8H56M11 8V60M53 8V60")+H(32,19)+B("M32 27V43L26 57M32 43L38 57")+B("M22 9V21L32 29L42 21V9"):PICS.pulldown;},
+  hang0:function(){return E("M8 7H56M11 7V60M53 7V60")+H(32,20)+B("M32 28V44L29 59M32 44L35 59")+B("M26 8V22L32 29L38 22V8");},
+  hang:function(){return E("M8 7H56M11 7V60")+H(28,20)+B("M28 28V43H50")+B("M24 8V22L28 29L32 22V8")+W("M50 34V24M46 28L50 24L54 28");},
+  pushdown:function(){return PICS.pushdown;}, ohext:function(q){return q==="c"||q==="m"?PICS.ohext:H(34,19)+B("M33 27V43L26 59M33 43L40 59")+B("M33 28L42 13L28 12")+wt(q,23,12);},
+  cablerow:function(){return PICS.cablerow;}, revpec:function(){return PICS.revpec;}, legpress:function(){return PICS.legpress;}, legcurl:function(){return PICS.legcurl;}, crunch:function(){return PICS.crunch;}, backext:function(){return PICS.backext;}, cablecurl:function(){return PICS.cablecurl;}, other:function(){return PICS.other;},
+  backm:function(){return E("M8 60H40M12 60V38H28")+H(36,14)+B("M32 20L22 37H40L43 57")+B("M31 23L38 31")+W("M20 16L15 30");},
+  shrug:function(q){return H(32,11)+STAND+B("M32 22L19 25V40M32 22L45 25V40")+(q==="b"?W("M8 42H56M13 35V49M51 35V49"):wt(q,18,44)+wt(q,46,44));},
+  ohp:function(q){return B("M32 29V44L25 60M32 44L39 60")+H(32,20)+B("M32 30L19 28V13M32 30L45 28V13")+(/[bs]/.test(q)?(q==="s"?E("M6 3V61M58 3V61"):"")+W("M7 11H57M12 4V18M52 4V18"):q==="m"?W("M12 11H26M38 11H52"):q==="k"?KB(19,14)+KB(45,14):wt(q,19,9)+wt(q,45,9));},
+  landmine:function(){return H(24,14)+B("M24 22V42L16 59M24 42L32 59")+B("M24 26L34 30L42 18")+W("M40 14L58 58")+PLATE(43,20);},
+  lateral:function(q){return H(32,11)+STAND+(q==="c"?E("M5 60V5")+B("M32 23L22 38M32 23L51 26")+W("M6 56L51 27"):B("M13 26L32 23L51 26")+wt(q,11,27)+wt(q,53,27));},
+  front:function(q){return H(24,11)+B("M24 19V41L18 59M24 41L31 59")+B("M24 24H43")+wt(q,48,24)+(q==="c"?E("M8 60V50")+W("M9 58L46 27"):"");},
+  rot:function(){return E("M59 60V5")+H(28,11)+B("M28 19V41L22 59M28 41L34 59")+B("M28 23L22 35H38")+GRIP(40,35)+W("M42 35H58");},
+  siderot:function(q){return FLOOR+H(50,44)+B("M43 50H24L8 54")+B("M40 48L32 45L34 29")+wt(q,34,24)+W("M44 24Q52 26 52 34");},
+  dbcurl:function(q){return H(27,10)+B("M27 19V40L24 59M27 40L33 59")+B("M27 23L30 36L42 29")+wt(q,45,26);},
+  preacher:function(q){return E("M26 30L42 46V60M8 48H20M14 48V60")+H(18,14)+B("M18 22L15 46L28 58")+B("M19 25L34 38L42 24")+wt(q,44,19);},
+  highcurl:function(){return E("M5 60V5M59 60V5")+H(32,18)+B("M32 26V43L26 60M32 43L38 60")+B("M32 28L16 26L22 14M32 28L48 26L42 14")+W("M6 9L22 13M58 9L42 13");},
+  wrist:function(q){return E("M6 44H38M12 44V60M32 44V60")+B("M10 22L14 38H42")+wt(q,48,36)+W("M56 28V18M52 22L56 18L60 22");},
+  trim:function(){return E("M10 12V42H28M20 42V60M30 38H40V60")+H(20,13)+B("M20 21V41H28")+B("M21 25L32 35L48 38")+GRIP(50,38);},
+  lunge:function(q){return FLOOR+H(32,9)+B("M32 17V35L46 40V58M32 35L22 49L8 57")+(q==="b"||q==="s"?B("M32 20L39 26L32 18")+wt(q,28,18):B("M32 20L28 34")+wt(q,27,38));},
+  sidelunge:function(q){return FLOOR+H(24,12)+B("M24 20L22 38L10 44L14 58M22 38L54 58")+B("M24 24L30 36")+wt(q,32,39);},
+  stepup:function(q){return E("M36 60V44H58V60")+H(30,9)+B("M30 17L28 34L44 32V43M28 34L22 58")+B("M30 20L24 34")+wt(q,23,38);},
+  legext:function(){return E("M10 16L14 42H34M24 42V60")+H(20,12)+B("M20 20L20 38H38L55 28")+B("M20 24L28 36")+W("M50 20L59 33");},
+  seatcurl:function(){return E("M10 16L14 42H34M24 42V60")+H(20,12)+B("M20 20L20 38H40L32 54")+B("M20 24L28 36")+W("M34 56L44 60M52 38Q52 50 46 54");},
+  thrust:function(q){return FLOOR+E("M6 40H18M8 40V58M16 40V58")+H(11,30)+B("M17 36L36 36L49 40V58")+wt(q,34,q==="d"?30:28);},
+  nordic:function(){return FLOOR+H(48,18)+B("M8 56H27L44 25")+B("M42 28L52 36")+W("M10 48H20M15 48V56");},
+  ballcurl:function(){return FLOOR+H(12,53)+B("M19 54L34 44L46 32L52 42")+'<circle class="w" cx="50" cy="50" r="8"/>';},
+  gkick:function(){return E("M8 60V8")+H(24,15)+B("M27 21L34 37L31 59M34 37L53 42")+B("M28 24L12 28")+W("M54 48L57 34");},
+  abduct:function(){return E("M20 46H44M32 46V60")+H(32,10)+B("M32 18V41M32 41L17 44L13 58M32 41L47 44L51 58")+W("M20 32H8M12 28L8 32L12 36M44 32H56M52 28L56 32L52 36");},
+  adduct:function(){return E("M20 46H44M32 46V60")+H(32,10)+B("M32 18V41M32 41L17 44L13 58M32 41L47 44L51 58")+W("M8 32H20M16 28L20 32L16 36M56 32H44M48 28L44 32L48 36");},
+  cableabd:function(){return E("M8 60V8")+H(30,11)+B("M30 19V38L28 59M30 38L48 52")+B("M30 23L20 32L10 30")+W("M9 57L45 53");},
+  calf:function(q){return q==="s"||q==="m"?PICS.calf:q==="w"?E("M18 55H46V61H18ZM30 20H52")+H(29,9)+B("M29 18V35L30 49L37 54")+W("M14 46V34M10 38L14 34L18 38"):E("M18 55H46V61H18Z")+H(29,9)+B("M29 18V35L30 49L37 54")+B("M29 21L38 36")+wt(q,40,39)+W("M12 46V34M8 38L12 34L16 38");},
+  seatcalf:function(){return E("M8 42H26M17 42V60M34 61H50")+H(18,13)+B("M18 21V40H39V52L46 57")+B("M18 25L30 33")+PLATE(39,31);},
+  tib:function(){return E("M10 4V60H58")+H(20,13)+B("M17 21V38L36 56L44 48")+W("M53 56V42M49 46L53 42L57 46");},
+  crunch2:function(){return FLOOR+H(20,34)+B("M24 40L34 54L45 38L54 56")+B("M25 42L36 38")+W("M12 26Q18 18 28 22");},
+  legraise:function(){return FLOOR+H(11,50)+B("M18 54H34L50 30")+B("M20 54L30 57")+W("M56 42Q60 32 54 22");},
+  crunchm:function(){return E("M12 16V44H32M22 44V60")+H(33,17)+B("M29 23L20 41H38L42 58")+B("M28 25L38 30")+W("M41 22V36");},
+  chop:function(){return E("M59 60V5")+H(26,14)+B("M26 22V42L16 59M26 42L36 59")+B("M26 26L42 19")+W("M44 17L58 8M46 30Q42 42 32 46");},
+  pallof:function(){return E("M59 60V5")+H(20,12)+B("M20 20V42L14 59M20 42L26 59")+B("M20 26H36")+GRIP(39,26)+W("M41 26H58");},
+  torso:function(){return E("M20 46H44M32 46V60")+H(32,10)+B("M32 18V43")+B("M32 23L21 28L26 36M32 23L43 28L38 36")+W("M12 40Q32 60 52 40M52 40L45 41M52 40L52 47");},
+  ropes:function(){return H(16,16)+B("M16 24L12 40L22 47L17 59")+B("M16 27L29 32")+W("M30 32Q35 20 40 32Q45 44 50 32Q54 22 59 32");},
+  sled:function(){return FLOOR+H(26,20)+B("M22 25L10 38L21 46L15 58M10 38L5 57")+B("M22 27L38 28")+W("M39 20V56H57V42H39");},
+  ball:function(){return H(32,24)+B("M32 32V45L25 60M32 45L39 60")+B("M32 34L22 28L26 15M32 34L42 28L38 15")+'<circle cx="32" cy="10" r="7.5" fill="#ff6b2c"/>';},
+  boxjump:function(){return E("M34 60V42H58V60")+H(33,10)+B("M30 17L22 30L36 32L33 41")+B("M30 20L44 16")+W("M12 58V42M7 47L12 42L17 47");},
+  rope:function(){return H(32,11)+B("M32 19V38L28 54M32 38L36 54")+B("M32 23L20 33M32 23L44 33")+W("M19 33Q4 61 32 61Q60 61 45 33");},
+  cardio:function(){return E("M6 59H50L57 22H47")+H(31,10)+B("M29 18L26 35L36 43L32 56M26 35L18 46L9 45")+B("M28 21L38 28L45 23M28 21L18 28");},
+  stairs:function(){return E("M8 60V52H22V44H36V36H50V60")+H(28,8)+B("M27 16L24 30L36 28V35M24 30L16 41V50")+B("M26 19L38 22")+W("M44 26L56 14M48 13L56 14L55 22");},
+  bike:function(){return '<circle class="e" cx="16" cy="49" r="10"/><circle class="e" cx="48" cy="49" r="10"/>'+H(32,9)+B("M29 16L20 30L34 35L30 48")+B("M28 19L43 26")+W("M42 24H48L48 47M16 32H24");},
+  rower:function(){return E("M6 54H58M50 54V32")+H(18,20)+B("M17 28L20 46L36 36L46 48")+B("M18 31L38 30")+W("M39 24V36M41 30H50");},
+  ski:function(){return E("M57 60V5H44")+H(24,14)+B("M26 21L18 36L27 46L22 59")+B("M27 24L36 30")+W("M38 30L44 6M34 27L42 34");},
+  kb:function(){return FLOOR+H(36,12)+B("M33 19L22 32L31 44L27 58")+B("M33 22L46 30")+KB(52,33);}
+};
+function pic(name){
+  var e=LIBMAP[name], body=e&&DRAW[e.pic]?DRAW[e.pic](e.eq):PICS[picKey(name)];
+  return '<svg class="pic" viewBox="0 0 64 64" aria-hidden="true">'+body+'</svg>';
+}
 /* ---------- end of pictures ---------- */
 
 /* ---------- storage ---------- */
@@ -484,7 +581,7 @@ function navHtml(){
 function page(body,foot,head){return (head||"")+'<div class="status">'+esc(problem)+'</div><main>'+body+'</main>'+(foot?'<footer>'+foot+'</footer>':'');}
 var screens={
   home:function(){
-    var a=active(), days=plan().days, slot=nextSlot(days,doneList(),new Date()), next=slot.day, sel=a?a.day:(pickedDay||next), last=doneList()[0];
+    var a=active(), days=plan().days, slot=nextSlot(days,doneList(),new Date()), next=slot.day, sel=a?a.day:(pickedDay&&pickedDay<=days.length?pickedDay:next), last=doneList()[0];
     var body='<div class="col"><div class="row"><h1 class="grow">'+L("Workout","Тренировка")+'</h1><div class="lang"><button data-act="langs" class="on" aria-label="'+L("Language","Язык")+'">'+LANG().toUpperCase()+'</button></div></div><p class="mute">'+(!loaded?L("Loading history…","Загружаю историю…"):last?L("Last: ","Прошлая: ")+dayName(last.day)+", "+fullDate(last.date):L("No history yet","Истории пока нет"))+'</p><p class="tag" id="syncwarn">'+esc(gymSync.warning())+'</p>';
     var now=server["coach/"+today()], mine=a?null:coachFor(sel);
     if(now&&now!==mine&&!now.day) body+=coachNote(now);
@@ -516,7 +613,7 @@ var screens={
     else if(!allDone){label=L("Next set","К следующему подходу");act="unsel";}
     else{var nx=nextOpen(w,c.i);if(nx>=0){label=L("Next exercise","Следующее упражнение");act="nextex";}else{label=L("Finish workout","Завершить тренировку");act="finish";}}
     var foot='<div class="dock"><div id="rest" class="rest" style="display:none"><b id="clock"></b><button data-act="rest" data-d="-15">−15</button><button data-act="rest" data-d="15">+15</button><button data-act="skip">'+L("Skip","Убрать")+'</button></div>'+
-      stepper("w",L("Weight","Вес"),L("kg","кг"),fmt(s.w),"decimal")+stepper("r",L("Reps","Повторы"),L("reps","повт."),s.r==null?"":s.r,"numeric")+
+      stepper("w",L("Weight","Вес"),L("kg","кг"),fmt(s.w),"decimal")+stepper("r",unitOf(e.name)==="s"?L("Seconds","Секунды"):unitOf(e.name)==="min"?L("Minutes","Минуты"):L("Reps","Повторы"),unitOf(e.name)==="s"?L("sec","сек"):unitOf(e.name)==="min"?L("min","мин"):L("reps","повт."),s.r==null?"":s.r,"numeric")+
       '<button class="big" data-act="'+act+'">'+label+'</button></div>';
     return page(body,foot,head);
   },
@@ -578,10 +675,11 @@ var screens={
     return page(body)+navHtml();
   },
   plan:function(){
-    var d=ui.day||0, P=plan();
-    var body='<div class="col"><h1>'+L("Plan","План")+'</h1><div class="row">'+P.days.map(function(x,i){return '<button class="grow" data-act="pday" data-v="'+i+'" style="'+(i===d?"background:var(--accent);color:var(--ink)":"")+'" aria-pressed="'+(i===d)+'">'+dayName(i+1)+'</button>';}).join("")+'</div>'+
+    var P=plan(), d=Math.min(ui.day||0,P.days.length-1); ui.day=d;
+    var body='<div class="col"><h1>'+L("Plan","План")+'</h1><div class="row">'+P.days.map(function(x,i){return '<button class="grow" data-act="pday" data-v="'+i+'" style="'+(i===d?"background:var(--accent);color:var(--ink)":"")+'" aria-pressed="'+(i===d)+'" aria-label="'+dayName(i+1)+'">'+(P.days.length>4?i+1:dayName(i+1))+'</button>';}).join("")+'</div>'+
       '<div class="week" role="group" aria-label="'+L("Weekday","День недели")+'">'+[1,2,3,4,5,6,0].map(function(x){var on=weekday(P.days,d)===x;return '<button data-act="pwd" data-v="'+x+'" class="'+(on?"on":"")+'" aria-pressed="'+on+'"'+(planLoaded?"":" disabled")+'>'+WD[LANG()][x]+'</button>';}).join("")+'</div>'+
       P.days[d].exercises.map(function(e,i){return '<div class="pl"><button class="exline" data-act="pedit" data-v="'+i+'">'+pic(e.name)+'<span><span>'+esc(exName(e.name))+'</span>'+dose(e.sets,e)+'<small>'+L("rest "+e.rest+" s","отдых "+e.rest+" с")+'</small></span></button><button data-act="pup" data-v="'+i+'" aria-label="'+L("Move up","Выше")+'"'+(i?"":" disabled")+'>↑</button><button data-act="pdown" data-v="'+i+'" aria-label="'+L("Move down","Ниже")+'"'+(i<P.days[d].exercises.length-1?"":" disabled")+'>↓</button></div>';}).join("")+
+      '<div class="row"><button class="ghost grow" data-act="dayadd"'+(planLoaded&&P.days.length<7?"":" disabled")+'>'+L("+ day","+ день")+'</button><button class="ghost grow" data-act="daydrop"'+(planLoaded&&P.days.length>1?"":" disabled")+'>'+L("− day","− день")+'</button></div>'+
       '<section class="card col"><b>'+L("Account","Аккаунт")+'</b>'+(gymSync.repo()?'<span>'+esc(gymSync.repo())+'</span>':"")+'<span class="mute" id="syncst">'+esc(gymSync.status())+'</span><button data-act="sync">'+(gymSync.repo()?L("Manage account","Управление аккаунтом"):L("Sign in","Войти"))+'</button></section>'+
       '<section class="card col"><b>'+L("AI coach","ИИ-тренер")+'</b><span class="mute">'+(chatLink()?L("Link saved","Ссылка сохранена"):L("Not set up","Не настроен"))+'</span><button data-act="aicfg">'+L("Connect AI","Подключить ИИ")+'</button><button data-act="chatcfg">'+L("Chat link","Ссылка на чат")+'</button></section>'+
       '<section class="card col"><b>'+L("Setup video","Видео по настройке")+'</b><span class="mute">'+(setup.done?L("Everything is set up","Всё настроено"):L("Steps left: ","Осталось шагов: ")+setupSteps().filter(function(x){return !x;}).length)+'</span><button data-act="guide">'+L("Open","Открыть")+'</button></section></div>';
@@ -645,6 +743,31 @@ function allNames(){
   workouts().forEach(function(w){w.exercises.forEach(function(e){n.push(e.name);});});
   return n.filter(function(x,i){return n.indexOf(x)===i;}).sort(function(a,b){return exName(a).localeCompare(exName(b));});
 }
+/* Choose an exercise: search in every language, filter by muscle, pictures in every row. */
+function pickSheet(title,skip,done){
+  var q="", g="", own=allNames().filter(function(n){return !LIBMAP[n];});
+  var all=own.map(function(n){return {name:n,group:"my",eq:""};}).concat(LIB);
+  var tabs=[["",L("All","Все")]].concat(own.length?[["my",L("Your own","Свои")]]:[],Object.keys(GROUPS).map(function(k){return [k,T4(GROUPS[k])];}));
+  openSheet('<h2>'+esc(title)+'</h2><input id="pq" type="search" placeholder="'+L("Search or a new name","Поиск или своё название")+'" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="chips" id="pg"></div><div id="pl" class="col"></div>'+cancelBtn(),{
+    grp:function(b){g=b.dataset.k;draw();},
+    take:function(b){done(b.dataset.n);},
+    own:function(){var n=canon($("#pq").value).slice(0,80);if(n)done(n);}
+  });
+  function draw(){
+    $("#pg").innerHTML=tabs.map(function(t){return '<button data-s="grp" data-k="'+t[0]+'" class="'+(t[0]===g?"on":"")+'" aria-pressed="'+(t[0]===g)+'">'+t[1]+'</button>';}).join("");
+    var words=q.toLowerCase().replace(/ё/g,"е").split(/\s+/).filter(Boolean);
+    var hits=all.filter(function(e){
+      if(e.name===skip||(g&&e.group!==g)) return false;
+      var text=[e.name,e.ru,e.uk,e.nl].concat(GROUPS[e.group]||[],EQUIP[e.eq]||[]).join(" ").toLowerCase().replace(/ё/g,"е");
+      return words.every(function(w){return text.indexOf(w)>=0;});
+    });
+    var exact=hits.some(function(e){return exName(e.name).toLowerCase()===q.trim().toLowerCase();});
+    $("#pl").innerHTML='<p class="mute">'+L("Exercises: ","Упражнений: ")+hits.length+'</p>'+(q.trim()&&!exact?'<button data-s="own">'+L("Add my own: ","Добавить своё: ")+esc(q.trim())+'</button>':"")+
+      hits.map(function(e){return '<button class="exline pickrow" data-s="take" data-n="'+esc(e.name)+'">'+pic(e.name)+'<span><span>'+esc(exName(e.name))+'</span><small>'+(e.eq?T4(GROUPS[e.group])+" · "+T4(EQUIP[e.eq]):L("Your own","Свои"))+'</small></span></button>';}).join("");
+  }
+  $("#pq").addEventListener("input",function(){q=this.value;draw();});
+  draw();
+}
 function swapSheet(){
   var c=ctx();
   function apply(name){
@@ -652,15 +775,13 @@ function swapSheet(){
     var fresh=ctx(); if(!fresh) return;
     var old=fresh.e, done=old.sets.filter(function(s){return s.done;});
     var left=old.sets.length-done.length;
-    var ne=buildEx({name:name,sets:old.target,min:old.min,max:old.max,rest:old.rest,perArm:/single arm/i.test(name)},fresh.w.id,left||old.sets.length);
+    var ne=buildEx({name:name,sets:old.target,min:old.min,max:old.max,rest:old.rest,perArm:!!(LIBMAP[name]||{}).side},fresh.w.id,left||old.sets.length);
     var orig=old.replaced||old.name; if(orig!==name) ne.replaced=orig;
     if(done.length){old.sets=done;fresh.w.exercises.splice(fresh.i+1,0,ne);ui.ex=fresh.i+1;}
     else{ne.note=old.note;fresh.w.exercises[fresh.i]=ne;}
     ui.set=null;ls("ui",ui);save(fresh.w);closeSheet();render();
   }
-  openSheet('<h2>'+L("Replace ","Заменить: ")+esc(exName(c.e.name))+'</h2><input id="newname" placeholder="'+L("New name","Новое название")+'" autocomplete="off" autocapitalize="words"><button class="big" data-s="ok">'+L("Replace","Заменить")+'</button>'+
-    allNames().filter(function(n){return n!==c.e.name;}).map(function(n){return '<button data-s="name" data-n="'+esc(n)+'">'+esc(exName(n))+'</button>';}).join("")+cancelBtn(),
-    {ok:function(){apply($("#newname").value);},name:function(b){apply(b.dataset.n);}});
+  pickSheet(L("Replace ","Заменить: ")+exName(c.e.name),c.e.name,apply);
 }
 function noteSheet(){
   var c=ctx();
@@ -741,20 +862,37 @@ function exportFile(btn){
   });
 }
 function editPlan(fn){var P=clone(plan());fn(P.days[ui.day||0].exercises);put("meta/plan",P);render();}
-function planSheet(i){
-  var isNew=i==null, e=isNew?{name:"",sets:3,min:8,max:12,rest:90,perArm:false}:plan().days[ui.day||0].exercises[i];
-  openSheet('<h2>'+(isNew?L("New exercise","Новое упражнение"):L("Exercise","Упражнение"))+'</h2><label>'+L("Name","Название")+'<input id="pn" value="'+esc(exName(e.name))+'" maxlength="80" autocapitalize="words" autocomplete="off"></label>'+
-    '<div class="row"><label class="grow">'+L("Sets","Подходы")+'<input id="ps" inputmode="numeric" value="'+e.sets+'"></label><label class="grow">'+L("Reps from","Повторы от")+'<input id="pa" inputmode="numeric" value="'+e.min+'"></label><label class="grow">'+L("to","до")+'<input id="pb" inputmode="numeric" value="'+e.max+'"></label></div>'+
-    '<label>'+L("Rest, seconds","Отдых, секунд")+'<input id="pr" inputmode="numeric" value="'+e.rest+'"></label><label class="check"><input type="checkbox" id="pp"'+(e.perArm?" checked":"")+'>'+L("Per arm","На каждую руку")+'</label>'+
+function planSheet(i,name){
+  var isNew=i==null, old=isNew?null:plan().days[ui.day||0].exercises[i], lib=LIBMAP[name]||{}, e;
+  if(name) e={name:name,sets:lib.sets||3,min:lib.min||8,max:lib.max||12,rest:lib.rest||90,perArm:!!lib.side}; else e=old;
+  var u=unitOf(e.name);
+  openSheet('<div class="exline">'+pic(e.name)+'<span><h2>'+esc(exName(e.name))+'</h2><span class="mute">'+(LIBMAP[e.name]?T4(GROUPS[LIBMAP[e.name].group])+" · "+T4(EQUIP[LIBMAP[e.name].eq]):L("Your own","Свои"))+'</span></span></div><button data-s="other">'+L("Choose another","Выбрать другое")+'</button>'+
+    '<div class="row"><label class="grow">'+L("Sets","Подходы")+'<input id="ps" inputmode="numeric" value="'+e.sets+'"></label><label class="grow">'+(u==="s"?L("Seconds from","Секунд от"):u==="min"?L("Minutes from","Минут от"):L("Reps from","Повторы от"))+'<input id="pa" inputmode="numeric" value="'+e.min+'"></label><label class="grow">'+L("to","до")+'<input id="pb" inputmode="numeric" value="'+e.max+'"></label></div>'+
+    '<label>'+L("Rest, seconds","Отдых, секунд")+'<input id="pr" inputmode="numeric" value="'+e.rest+'"></label><label class="check"><input type="checkbox" id="pp"'+(e.perArm?" checked":"")+'>'+L("Per side","На каждую сторону")+'</label>'+
     '<button class="big" data-s="ok">'+L("Save","Сохранить")+'</button>'+(isNew?"":'<button class="danger" data-s="del">'+L("Remove from plan","Убрать из плана")+'</button>')+cancelBtn(),{
+    other:function(){pickSheet(L("Choose an exercise","Выбери упражнение"),"",function(n){planSheet(i,n);});},
     ok:function(){
-      var name=canon($("#pn").value); if(!name){$("#pn").focus();return;}
-      var int=function(id,d,hi){var n=Math.round(num($(id).value)||d);return Math.min(Math.max(n,1),hi);};
-      var min=int("#pa",e.min,100);
-      var v={name:name,sets:int("#ps",e.sets,12),min:min,max:Math.max(min,int("#pb",e.max,100)),rest:int("#pr",e.rest,900),perArm:$("#pp").checked};
+      var int=function(id,d,hi){var n=Math.round(num($(id).value)||d);return Math.min(Math.max(n,1),hi);}, top=u?600:100;
+      var min=int("#pa",e.min,top);
+      var v={name:e.name,sets:int("#ps",e.sets,12),min:min,max:Math.max(min,int("#pb",e.max,top)),rest:int("#pr",e.rest,900),perArm:$("#pp").checked};
       closeSheet();editPlan(function(l){if(isNew)l.push(v);else l[i]=v;});
     },
     del:function(){closeSheet();editPlan(function(l){l.splice(i,1);});}
+  });
+}
+function addDay(){
+  var P=clone(plan()); if(P.days.length>=7) return;
+  P.days.forEach(function(x,i){x.wd=weekday(P.days,i);});
+  var free=[1,3,5,2,4,6,0].filter(function(w){return !P.days.some(function(x){return x.wd===w;});})[0];
+  P.days.push({name:"Day "+(P.days.length+1),wd:free,exercises:[]});
+  ui.day=P.days.length-1;ls("ui",ui);put("meta/plan",P);render();
+}
+/* Only the last Day can go: the history refers to Days by number. */
+function dropDay(){
+  var n=plan().days.length;
+  confirmSheet(L("Remove Day "+n+" from the plan? Past workouts stay.","Убрать День "+n+" из плана? Прошлые тренировки останутся."),L("Delete","Удалить"),function(){
+    var P=clone(plan()); if(P.days.length<2) return;
+    P.days.pop();ui.day=Math.min(ui.day||0,P.days.length-1);pickedDay=null;ls("ui",ui);put("meta/plan",P);render();
   });
 }
 
@@ -923,7 +1061,9 @@ app.addEventListener("click",function(ev){
   else if(a==="aicfg") aiSheet();
   else if(a==="guide") openGuide();
   else if(a==="tochat") toChat(b);
-  else if(a==="padd") planSheet(null);
+  else if(a==="padd") pickSheet(L("Choose an exercise","Выбери упражнение"),"",function(x){planSheet(null,x);});
+  else if(a==="dayadd") addDay();
+  else if(a==="daydrop") dropDay();
   else if(a==="pup"||a==="pdown") editPlan(function(l){var j=a==="pup"?n-1:n+1;var t=l[n];l[n]=l[j];l[j]=t;});
 });
 app.addEventListener("input",function(ev){
