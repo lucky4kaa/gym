@@ -24,13 +24,19 @@ export class Rest extends DurableObject {
       await this.ctx.storage.setAlarm(Date.now() + MAX);
     }
   }
+  /* How the last signal went, so that the app can explain a missing notification. */
+  async last() { return (await this.ctx.storage.get("last")) || null; }
   async alarm() {
     const job = await this.ctx.storage.get("job");
     if (!job) { await this.ctx.storage.deleteAll(); return; }
     await this.ctx.storage.delete("job");
     const keys = await this.env.REST.get(this.env.REST.idFromName("keys")).keys();
-    const res = await send(job.sub, JSON.stringify({ title: job.title, body: job.body, at: job.at }), keys, this.env.ORIGIN);
-    if (!res.ok) console.log("push", res.status, (await res.text()).slice(0, 200));
+    let last;
+    try {
+      const res = await send(job.sub, JSON.stringify({ title: job.title, body: job.body, at: job.at }), keys, this.env.ORIGIN);
+      last = { n: job.n, code: res.status, text: (await res.text()).slice(0, 200) };
+    } catch (e) { last = { n: job.n, code: 0, text: String(e).slice(0, 200) }; }
+    await this.ctx.storage.put("last", last);
     /* Another rest may have been planned while this one was being sent. */
     if (!(await this.ctx.storage.get("job"))) await this.ctx.storage.setAlarm(Date.now() + MAX);
   }
@@ -52,11 +58,12 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const path = new URL(req.url).pathname;
     if (req.method === "GET" && path === "/key") return say({ key: (await env.REST.get(env.REST.idFromName("keys")).keys()).pub });
-    if (req.method !== "POST" || path !== "/rest") return say({ error: "not found" }, 404);
+    if (req.method !== "POST" || (path !== "/rest" && path !== "/last")) return say({ error: "not found" }, 404);
     if (req.headers.get("Origin") !== env.ORIGIN) return say({ error: "origin" }, 403);
     const raw = await req.text();
     let b = null; try { b = raw.length < 4000 ? JSON.parse(raw) : null; } catch {}
     if (!check(b)) return say({ error: "bad request" }, 400);
+    if (path === "/last") return say({ last: await env.REST.get(env.REST.idFromName("phone:" + b.sub.endpoint)).last() });
     /* The phone sends the time left, not the clock time: its clock may be wrong. */
     await env.REST.get(env.REST.idFromName("phone:" + b.sub.endpoint)).plan({ n: b.n, at: b.in ? Date.now() + b.in : 0, sub: { endpoint: b.sub.endpoint, keys: b.sub.keys && { p256dh: b.sub.keys.p256dh, auth: b.sub.keys.auth } }, title: b.title, body: b.body });
     return say({ ok: true });
