@@ -1,6 +1,11 @@
 /* The "What's new" list. With every release that people will notice, add an entry ON TOP with the next id and all four languages.
    Everyone sees only the entries they have not seen yet; the last seen id is kept on the phone. */
 window.NEWS = [
+  { id: 6, date: "2026-12-30",
+    en: ["Several plans: create your own and switch between them in the Plan tab. Your history stays.", "Your own title for every training day.", "Workouts outside the plan: put one together and start it from Home on any day.", "If your coach moves a workout, Home and the calendar show the new day."],
+    ru: ["Несколько планов: создавай свои и переключайся между ними во вкладке «План». История сохраняется.", "Своё название для каждого дня.", "Тренировки вне плана: собери свою и запускай с главной в любой день.", "Если тренер перенёс тренировку, главная и календарь показывают новый день."],
+    uk: ["Кілька планів: створюй свої та перемикайся між ними у вкладці «План». Історія зберігається.", "Своя назва для кожного дня.", "Тренування поза планом: збери своє та запускай з головної будь-якого дня.", "Якщо тренер переніс тренування, головна та календар показують новий день."],
+    nl: ["Meerdere schema's: maak je eigen schema's en wissel ertussen bij ‘Schema’. Je logboek blijft bewaard.", "Een eigen naam voor elke trainingsdag.", "Trainingen buiten het schema: stel er zelf een samen en start hem op elke dag vanaf Start.", "Verplaatst je coach een training, dan zie je de nieuwe dag op Start en in de kalender."] },
   { id: 5, date: "2026-12-30",
     en: ["Sound with the screen off: turn it on in “Rest timer”. It works without internet, but stops music from other apps."],
     ru: ["Звук при выключенном экране: включается в «Таймере отдыха». Работает без интернета, но останавливает музыку из других приложений."],

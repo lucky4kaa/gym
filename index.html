@@ -64,6 +64,13 @@ nav button[aria-current="page"]{color:var(--accent)}
 .day{width:100%;text-align:left;display:block;background:var(--card);padding:16px;border-radius:20px;border:2px solid transparent}
 .day.sel{border-color:var(--accent)}
 .day b{font:800 38px/1 var(--num);text-transform:uppercase}
+.day .row{flex-wrap:wrap}
+.day .row>.grow{min-width:max-content}
+.item>.tag,.item>.mute{flex:none}
+.day b.own{display:block;font-size:30px;overflow-wrap:anywhere;margin-bottom:2px}
+.own{overflow-wrap:anywhere}
+.seg2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg2 .on,.item.on{background:var(--accent);color:var(--ink)}
 .day ul{list-style:none;margin-top:8px}
 .day li{padding:3px 0;font-weight:700;font-size:14px;line-height:1.2;color:var(--text)}
 .day li .pic{width:42px;height:42px;border-radius:11px}
@@ -216,7 +223,13 @@ var MONTHS_NL=["jan","feb","mrt","apr","mei","jun","jul","aug","sep","okt","nov"
 var MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 function short(iso){var p=String(iso).split("-");var l=LANG();return l==="en"||l==="nl"?+p[2]+" "+(l==="nl"?MONTHS_NL:MONTHS)[p[1]-1]:p[2]+"."+p[1];}
 function fullDate(iso){var y=String(iso).split("-")[0];return short(iso)+(/^(en|nl)$/.test(LANG())?" ":".")+y;}
-function dayName(n){return L("Day ","День ")+n;}
+function dayNum(n){return L("Day ","День ")+n;}
+/* A Day can have its own title. These return plain text: escape it before putting it into HTML. */
+function dayName(n){var d=plan().days[n-1];return d&&d.title||dayNum(n);}
+function planId(){return plan().id||"";}
+function samePlan(x){return (x.plan||"")===planId();}
+/* A finished workout keeps the title it had. */
+function workName(w){return w.title||(w.day?samePlan(w)?dayName(w.day):dayNum(w.day):L("Workout","Тренировка"));}
 /* Stored names are always English, translation happens on screen only. */
 var EX_RU={"Barbell Back Squat":"Приседания со штангой","Barbell Bench Press":"Жим штанги лёжа","Incline Barbell Bench Press":"Жим штанги на наклонной","Seated Cable Row":"Тяга нижнего блока сидя","Dumbbell Lateral Raise":"Махи гантелями в стороны","Cable Tricep Pushdown":"Разгибание рук на блоке","Standing Calf Raise":"Подъёмы на носки стоя","Back Extension":"Гиперэкстензия","Lat Pulldown":"Тяга верхнего блока","Incline Dumbbell Press":"Жим гантелей на наклонной","Reverse Pec Deck":"Обратная «бабочка»","Dumbbell Bicep Curl":"Сгибание рук с гантелями","Overhead Cable Tricep Extension":"Разгибание из-за головы на блоке","Leg Press":"Жим ногами","Single Arm Dumbbell Row":"Тяга гантели одной рукой","Leg Curl":"Сгибание ног","Cable Bicep Curl":"Сгибание рук на блоке","Cable Crunch":"Скручивания на блоке"};
 LIB.forEach(function(e){EX_RU[e.name]=EX_RU[e.name]||e.ru;});EX.ru=EX_RU;EX.en={};
@@ -381,6 +394,13 @@ function doneList(){return workouts().filter(function(w){return w.status==="done
 function active(){return workouts().filter(function(w){return w.status==="active";})[0]||null;}
 function byId(id){return view("workouts/"+id);}
 function plan(){return view("meta/plan")||DEFAULT_PLAN;}
+/* meta/plan is the plan in use, plans/<id> are the others, single/<id> are workouts outside any plan. */
+function docsOf(kind){
+  var ids={},k;
+  [server,outbox].forEach(function(o){for(k in o)if(k.indexOf(kind+"/")===0)ids[k]=1;});
+  return Object.keys(ids).sort().map(function(k){var d=view(k);return d&&Object.assign({},d,{key:k.slice(kind.length+1)});}).filter(Boolean);
+}
+function single(id){return id?view("single/"+id):null;}
 function put(path,data,delay){
   if(data){data.updatedAt=Date.now();}
   outbox[path]={data:data?clone(data):null};
@@ -437,11 +457,11 @@ function connect(){
       if(doc.exists) server["meta/plan"]=doc.data(); else delete server["meta/plan"];
       planLoaded=true;render(true);
     },fail);
-    db.collection("coach").onSnapshot(function(snap){
-      for(var k in server) if(k.indexOf("coach/")===0) delete server[k];
-      snap.docs.forEach(function(doc){server["coach/"+doc.id]=doc.data();});
+    ["coach","plans","single"].forEach(function(kind){db.collection(kind).onSnapshot(function(snap){
+      for(var k in server) if(k.indexOf(kind+"/")===0) delete server[k];
+      snap.docs.forEach(function(doc){server[kind+"/"+doc.id]=doc.data();});
       render(true);
-    },fail);
+    },fail);});
     function fail(){clearTimeout(slow);problem=L("Could not read your data. Close and reopen the app.","Не получилось прочитать базу. Закрой и открой приложение.");render();}
   });
 }
@@ -462,17 +482,24 @@ var WD={en:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],ru:["Вс","Пн","Вт",
 var WHEN={en:["on Sunday","on Monday","on Tuesday","on Wednesday","on Thursday","on Friday","on Saturday"],ru:["в воскресенье","в понедельник","во вторник","в среду","в четверг","в пятницу","в субботу"],uk:["у неділю","у понеділок","у вівторок","у середу","у четвер","у п’ятницю","у суботу"],nl:["op zondag","op maandag","op dinsdag","op woensdag","op donderdag","op vrijdag","op zaterdag"]};
 function weekday(days,i){return days[i].wd!=null?days[i].wd:[1,3,5][i%3];}
 function iso(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
-/* Next workout by weekday. Missed ones are not carried over.
-   A slot is closed if there was a workout that day or this Day was done early (up to 3 days). */
-function nextSlot(days,done,now){
+/* Days planned for a date. A coach record with a day moves that Day: its date replaces the usual weekday up to 3 days away. */
+function slotsOn(days,date,moves){
+  var wd=new Date(date+"T12:00").getDay(), out=[];
+  days.forEach(function(_,i){
+    var mine=moves.filter(function(m){return m.day===i+1;});
+    if(mine.some(function(m){return m.date===date;})||(weekday(days,i)===wd&&!mine.some(function(m){return Math.abs(Date.parse(m.date)-Date.parse(date))<=3*864e5;}))) out.push(i+1);
+  });
+  return out;
+}
+function coachMoves(){var l=[];for(var k in server)if(k.indexOf("coach/")===0&&server[k].day&&samePlan(server[k]))l.push(server[k]);return l;}
+/* Next workout. Missed ones are not carried over.
+   A slot is closed if there was a workout by a plan that day or this Day was done early (up to 3 days). */
+function nextSlot(days,done,now,moves){
   for(var k=0;k<15;k++){
     var d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+k), date=iso(d);
     var from=iso(new Date(d.getFullYear(),d.getMonth(),d.getDate()-3));
-    for(var i=0;i<days.length;i++){
-      if(weekday(days,i)!==d.getDay()) continue;
-      var covered=done.some(function(w){return w.date===date||(w.day===i+1&&w.date>=from&&w.date<date);});
-      if(!covered) return {day:i+1,off:k,wd:d.getDay()};
-    }
+    var open=slotsOn(days,date,moves).filter(function(n){return !done.some(function(w){return w.day&&(w.date===date||(w.day===n&&samePlan(w)&&w.date>=from&&w.date<date));});});
+    if(open.length) return {day:open[0],off:k,wd:d.getDay()};
   }
   return {day:1,off:null};
 }
@@ -486,7 +513,7 @@ function coachFor(day){
   var now=today(), best=null, gap=function(c){return Math.abs(Date.parse(c.date)-Date.parse(now));};
   for(var k in server){
     var c=server[k];
-    if(k.indexOf("coach/")||!c||c.day!==day||now<shift(c.date,-3)||now>shift(c.date,6)) continue;
+    if(k.indexOf("coach/")||!c||c.day!==day||!samePlan(c)||now<shift(c.date,-3)||now>shift(c.date,6)) continue;
     if(doneList().some(function(w){return w.coach===c.date;})) continue;
     if(!best||gap(c)<gap(best)) best=c;
   }
@@ -494,6 +521,7 @@ function coachFor(day){
 }
 /* Exercises of the Day with the one-off changes applied; the plan itself stays as is. */
 function dayList(day){
+  if(typeof day!=="number"){var t=single(day);return t?clone(t.exercises):[];}
   var c=coachFor(day), changes=c&&c.changes||[];
   return plan().days[day-1].exercises.map(function(p){
     var h=changes.filter(function(x){return x.name===p.name;})[0], e=clone(p);
@@ -534,8 +562,11 @@ function buildEx(p,skipId,count){
 }
 function start(day){
   if(active()){resume();return;}
-  var id=today()+"-day"+day+"-"+Date.now().toString(36);
-  var w={id:id,day:day,date:today(),startedAt:Date.now(),status:"active",exercises:dayList(day).filter(function(p){return !p.skip;}).map(function(p){return buildEx(p,id);})};
+  var own=typeof day!=="number", id=today()+(own?"-own-":"-day"+day+"-")+Date.now().toString(36);
+  var w={id:id,day:own?0:day,date:today(),startedAt:Date.now(),status:"active",exercises:dayList(day).filter(function(p){return !p.skip;}).map(function(p){return buildEx(p,id);})};
+  var title=own?single(day).title:plan().days[day-1].title;
+  if(title) w.title=title;
+  if(own) w.single=day; else if(planId()) w.plan=planId();
   var c=coachFor(day); if(c) w.coach=c.date;
   setRest(0);save(w);go("workout",{ex:0});
 }
@@ -688,24 +719,34 @@ function navHtml(){
 function page(body,foot,head){return (head||"")+'<div class="status">'+esc(problem)+'</div><main>'+body+'</main>'+(foot?'<footer>'+foot+'</footer>':'');}
 var screens={
   home:function(){
-    var a=active(), days=plan().days, slot=nextSlot(days,doneList(),new Date()), next=slot.day, sel=a?a.day:(pickedDay&&pickedDay<=days.length?pickedDay:next), last=doneList()[0];
-    var body='<div class="col"><div class="row"><h1 class="grow">'+L("Workout","Тренировка")+'</h1><div class="lang"><button data-act="langs" class="on" aria-label="'+L("Language","Язык")+'">'+LANG().toUpperCase()+'</button></div></div><p class="mute">'+(!loaded?L("Loading history…","Загружаю историю…"):last?L("Last: ","Прошлая: ")+dayName(last.day)+", "+fullDate(last.date):L("No history yet","Истории пока нет"))+'</p><p class="tag" id="syncwarn">'+esc(gymSync.warning())+'</p>';
+    var a=active(), days=plan().days, slot=nextSlot(days,doneList(),new Date(),coachMoves()), next=slot.day, own=docsOf("single"), last=doneList()[0];
+    var picked=typeof pickedDay==="number"?pickedDay<=days.length&&pickedDay:single(pickedDay)&&pickedDay, sel=a?a.single||(samePlan(a)?a.day:0):picked||next;
+    var body='<div class="col"><div class="row"><h1 class="grow">'+L("Workout","Тренировка")+'</h1><div class="lang"><button data-act="langs" class="on" aria-label="'+L("Language","Язык")+'">'+LANG().toUpperCase()+'</button></div></div><p class="mute">'+(!loaded?L("Loading history…","Загружаю историю…"):last?L("Last: ","Прошлая: ")+esc(workName(last))+", "+fullDate(last.date):L("No history yet","Истории пока нет"))+'</p><p class="tag" id="syncwarn">'+esc(gymSync.warning())+'</p>';
     var now=server["coach/"+today()], mine=a?null:coachFor(sel);
     if(now&&now!==mine&&!now.day) body+=coachNote(now);
     body+=coachNote(mine);
-    body+=plan().days.map(function(d,i){
-      var when=slot.off===1?L("tomorrow","завтра"):slot.off>1?WHEN[LANG()][slot.wd]:"";
-      var n=i+1, tag=a&&a.day===n?L("In progress","Идёт сейчас")+' · <span class="dur" style="display:inline;font-size:18px;color:inherit"></span>':(!a&&loaded&&n===next?(slot.off===0?L("Today","Сегодня"):L("Next ","Следующая ")+when):"");
-      return '<button class="day'+(n===sel?" sel":"")+'" data-act="pick" data-v="'+n+'" aria-pressed="'+(n===sel)+'"><span class="row"><b>'+dayName(n)+'</b><span class="mute grow">'+WD[LANG()][weekday(days,i)]+'</span><span class="tag">'+tag+'</span></span>'+
-        (n===sel?'<ul>'+dayList(n).map(function(e){return '<li class="exline">'+pic(e.name)+'<span><span'+(e.skip?' class="skip"':"")+'>'+esc(exName(e.name))+'</span>'+(e.skip?'<span class="tip">'+L("Skip this time","В этот раз пропусти")+'</span>':dose(e.sets,e))+(e.tip?'<span class="tip">'+esc(e.tip)+'</span>':"")+'</span></li>';}).join("")+'</ul>':'<span class="mute">'+L("Exercises: ","Упражнений: ")+d.exercises.length+'</span>')+'</button>';
-    }).join("")+'</div>';
-    return page(body,'<button class="big" data-act="start" data-v="'+sel+'"'+(loaded&&planLoaded&&db?"":" disabled")+'>'+(a?L("Continue ","Продолжить "):L("Start ","Начать "))+dayName(sel)+'</button>')+navHtml();
+    var live=L("In progress","Идёт сейчас")+' · <span class="dur" style="display:inline;font-size:18px;color:inherit"></span>';
+    var card=function(key,title,sub,tag,count){
+      var on=key===sel;
+      return '<button class="day'+(on?" sel":"")+'" data-act="pick" data-v="'+esc(key)+'" aria-pressed="'+on+'">'+(title?'<b class="own">'+esc(title)+'</b>':"")+'<span class="row">'+(title?"":'<b>'+dayNum(key)+'</b>')+'<span class="mute grow">'+sub+'</span><span class="tag">'+tag+'</span></span>'+
+        (on?'<ul>'+dayList(key).map(function(e){return '<li class="exline">'+pic(e.name)+'<span><span'+(e.skip?' class="skip"':"")+'>'+esc(exName(e.name))+'</span>'+(e.skip?'<span class="tip">'+L("Skip this time","В этот раз пропусти")+'</span>':dose(e.sets,e))+(e.tip?'<span class="tip">'+esc(e.tip)+'</span>':"")+'</span></li>';}).join("")+'</ul>':'<span class="mute">'+L("Exercises: ","Упражнений: ")+count+'</span>')+'</button>';
+    };
+    body+=days.map(function(d,i){
+      var when=slot.off===1?L("tomorrow","завтра"):slot.off>1?WHEN[LANG()][slot.wd]:"", n=i+1, mv=coachFor(n);
+      var tag=a&&samePlan(a)&&a.day===n?live:(!a&&loaded&&n===next?(slot.off===0?L("Today","Сегодня"):L("Next ","Следующая ")+when):"");
+      var wd=WD[LANG()][mv&&mv.date>=today()?new Date(mv.date+"T12:00").getDay():weekday(days,i)];
+      return card(n,d.title,(d.title?dayNum(n)+" · ":"")+wd,tag,d.exercises.length);
+    }).join("");
+    if(own.length) body+='<h2>'+L("Outside the plan","Вне плана")+'</h2>'+own.map(function(t){return card(t.key,t.title,"",a&&a.single===t.key?live:"",t.exercises.length);}).join("");
+    body+='</div>';
+    var ready=loaded&&planLoaded&&db&&(a||dayList(sel).some(function(e){return !e.skip;})), short=typeof sel==="number"&&sel&&!days[sel-1].title;
+    return page(body,'<button class="big" data-act="start" data-v="'+esc(sel)+'"'+(ready?"":" disabled")+'>'+(short?(a?L("Continue ","Продолжить "):L("Start ","Начать "))+dayNum(sel):a?L("Continue workout","Продолжить тренировку"):L("Start workout","Начать тренировку"))+'</button>')+navHtml();
   },
   workout:function(){
     var c=ctx();
     if(!c){if(loaded){ui={screen:"home"};return screens.home();}return page('<p class="mute">'+L("Loading workout…","Загружаю тренировку…")+'</p>');}
     var w=c.w,e=c.e,s=c.set;
-    var head='<header class="bar"><div class="row"><button class="ghost" data-act="nav" data-v="home">'+L("Back","Назад")+'</button><span class="grow mute" style="text-align:center"><span class="dur" role="timer" aria-label="'+L("Workout time","Время тренировки")+'">'+mmss((Date.now()-w.startedAt)/1000)+'</span>'+dayName(w.day)+' · '+(e?c.i+1:0)+'/'+w.exercises.length+'</span><button class="ghost" data-act="finish">'+L("Finish","Завершить")+'</button></div><div class="segs">'+
+    var head='<header class="bar"><div class="row"><button class="ghost" data-act="nav" data-v="home">'+L("Back","Назад")+'</button><span class="grow mute" style="text-align:center"><span class="dur" role="timer" aria-label="'+L("Workout time","Время тренировки")+'">'+mmss((Date.now()-w.startedAt)/1000)+'</span>'+esc(workName(w))+' · '+(e?c.i+1:0)+'/'+w.exercises.length+'</span><button class="ghost" data-act="finish">'+L("Finish","Завершить")+'</button></div><div class="segs">'+
       w.exercises.map(function(x,i){var n=x.sets.filter(function(z){return z.done;}).length;
         return '<button data-act="ex" data-v="'+i+'" class="'+(n&&n===x.sets.length?"full ":n?"part ":"")+(i===c.i?"cur":"")+'" aria-label="'+esc(exName(x.name))+'"><i></i></button>';}).join("")+'</div></header>';
     if(!e) return page('<p>'+L("No exercises. Add them in the plan.","Упражнений нет. Добавь их в плане.")+'</p>',"",head);
@@ -726,15 +767,15 @@ var screens={
   },
   history:function(){
     var list=doneList(), a=active();
-    var body='<div class="col"><h1>'+L("History","История")+'</h1>'+(a?'<button class="item" data-act="resume"><span>'+L("Workout in progress: ","Идёт тренировка: ")+dayName(a.day)+'</span><span class="tag">'+L("Open","Открыть")+'</span></button>':"")+
+    var body='<div class="col"><h1>'+L("History","История")+'</h1>'+(a?'<button class="item" data-act="resume"><span>'+L("Workout in progress: ","Идёт тренировка: ")+esc(workName(a))+'</span><span class="tag">'+L("Open","Открыть")+'</span></button>':"")+
       (list.length?list.map(function(w){var n=w.exercises.reduce(function(t,e){return t+e.sets.length;},0);
-        return '<button class="item" data-act="open" data-v="'+esc(w.id)+'"><b>'+fullDate(w.date)+'</b><span style="text-align:right">'+dayName(w.day)+'<br><span class="mute">'+L("sets: ","подходов: ")+n+(w.duration?" · "+durText(w.duration):"")+'</span></span></button>';}).join(""):'<p class="mute">'+(loaded?L("Finished workouts will appear here.","Здесь появятся завершённые тренировки."):L("Loading…","Загружаю…"))+'</p>')+'</div>';
+        return '<button class="item" data-act="open" data-v="'+esc(w.id)+'"><b>'+fullDate(w.date)+'</b><span style="text-align:right">'+esc(workName(w))+'<br><span class="mute">'+L("sets: ","подходов: ")+n+(w.duration?" · "+durText(w.duration):"")+'</span></span></button>';}).join(""):'<p class="mute">'+(loaded?L("Finished workouts will appear here.","Здесь появятся завершённые тренировки."):L("Loading…","Загружаю…"))+'</p>')+'</div>';
     return page(body,list.length?'<div class="col">'+chatButton(L("Ask your coach","Спросить тренера"))+'<button class="ghost" data-act="export">'+L("Export to file","Экспорт в файл")+'</button></div>':"")+navHtml();
   },
   detail:function(){
     var w=byId(ui.id);
     if(!w){if(loaded){ui={screen:"history"};return screens.history();}return page('<p class="mute">'+L("Loading…","Загружаю…")+'</p>')+navHtml();}
-    var body='<div class="col"><div class="row"><button class="ghost" data-act="nav" data-v="history">'+L("Back","Назад")+'</button><h1 class="grow" style="text-align:right">'+dayName(w.day)+'</h1></div>'+
+    var body='<div class="col"><div class="row"><button class="ghost" data-act="nav" data-v="history">'+L("Back","Назад")+'</button><h1 class="grow" style="text-align:right">'+esc(workName(w))+'</h1></div>'+
       '<label>'+L("Date","Дата")+'<input type="date" id="wdate" value="'+esc(w.date)+'"></label>'+
       '<label>'+L("Workout time, minutes","Время тренировки, минут")+'<input id="wdur" inputmode="numeric" value="'+(w.duration?Math.max(1,Math.round(w.duration/60)):"")+'" placeholder="–"></label>'+
       w.exercises.map(function(e,i){return '<section class="card ex"><div class="exline">'+pic(e.name)+'<span><h2>'+esc(exName(e.name))+'</h2>'+(e.replaced?'<span class="mute">'+L("instead of ","вместо ")+esc(exName(e.replaced))+'</span>':"")+'</span></div>'+
@@ -746,22 +787,23 @@ var screens={
   },
   calendar:function(){
     var now=today(), sel=ui.date||now, ym=(ui.month||sel).slice(0,7).split("-"), y=+ym[0], m=ym[1]-1;
-    var first=new Date(y,m,1), days=plan().days, done=doneList(), cells="";
+    var first=new Date(y,m,1), days=plan().days, done=doneList(), moves=coachMoves(), cells="";
+    var coachOn=function(date){var c=server["coach/"+date];return c&&(!c.day||samePlan(c))?c:null;};
     for(var b=(first.getDay()+6)%7;b>0;b--) cells+="<span></span>";
-    var planned=function(date){if(date<now)return 0;var wd=new Date(date+"T12:00").getDay();for(var i=0;i<days.length;i++)if(weekday(days,i)===wd)return i+1;return 0;};
+    var planned=function(date){return date<now?0:slotsOn(days,date,moves)[0]||0;};
     for(var n=1,last=new Date(y,m+1,0).getDate();n<=last;n++){
-      var date=iso(new Date(y,m,n)), did=done.some(function(w){return w.date===date;}), note=!!server["coach/"+date];
+      var date=iso(new Date(y,m,n)), did=done.some(function(w){return w.date===date;}), note=!!coachOn(date);
       cells+='<button data-act="cday" data-v="'+date+'" class="'+(did?"did ":planned(date)?"plan ":"")+(date===now?"now ":"")+(date===sel?"on":"")+'" aria-pressed="'+(date===sel)+'" aria-label="'+fullDate(date)+(did?L(", workout done",", тренировка была"):"")+(note?L(", note",", заметка"):"")+'">'+n+'<i class="'+(note?"dot":"")+'"></i></button>';
     }
-    var title=new Intl.DateTimeFormat(LANG(),{month:"long",year:"numeric"}).format(first), c=server["coach/"+sel], p=planned(sel);
+    var title=new Intl.DateTimeFormat(LANG(),{month:"long",year:"numeric"}).format(first), c=coachOn(sel), p=planned(sel);
     var body='<div class="col"><h1>'+L("Calendar","Календарь")+'</h1><div class="row"><button data-act="cmon" data-v="'+iso(new Date(y,m-1,1))+'" aria-label="'+L("Previous month","Прошлый месяц")+'">‹</button><h2 class="grow" style="text-align:center">'+esc(title)+'</h2><button data-act="cmon" data-v="'+iso(new Date(y,m+1,1))+'" aria-label="'+L("Next month","Следующий месяц")+'">›</button></div>'+
       '<div class="cal">'+[1,2,3,4,5,6,0].map(function(x){return '<span>'+WD[LANG()][x]+'</span>';}).join("")+cells+'</div>'+
-      '<h2>'+fullDate(sel)+(c&&c.day||p?" · "+dayName(c&&c.day||p):"")+'</h2>'+coachNote(c);
+      '<h2>'+fullDate(sel)+(c&&c.day||p?" · "+esc(dayName(c&&c.day||p)):"")+'</h2>'+coachNote(c);
     if(c&&c.changes&&c.changes.length) body+='<div class="card col">'+c.changes.map(function(x){
       var bits=[x.sets?L("sets: ","подходов: ")+x.sets:"",x.w!=null?(x.w?fmt(x.w)+L(" kg"," кг"):L("no weight","без веса")):"",x.r!=null?"× "+x.r:""].filter(Boolean).join(", ");
       return '<div><b class="'+(x.skip?"skip":"")+'">'+esc(exName(x.replace||x.name))+'</b><div class="mute">'+(x.skip?L("skip","пропустить"):bits)+'</div>'+(x.tip?'<div class="tip">'+esc(x.tip)+'</div>':"")+'</div>';}).join("")+'</div>';
     var here=done.filter(function(w){return w.date===sel;});
-    body+=here.map(function(w){return '<button class="item" data-act="open" data-v="'+esc(w.id)+'"><span>'+dayName(w.day)+L(", done",", сделано")+(w.duration?" · "+durText(w.duration):"")+'</span><span class="tag">'+L("Open","Открыть")+'</span></button>';}).join("");
+    body+=here.map(function(w){return '<button class="item" data-act="open" data-v="'+esc(w.id)+'"><span>'+esc(workName(w))+L(", done",", сделано")+(w.duration?" · "+durText(w.duration):"")+'</span><span class="tag">'+L("Open","Открыть")+'</span></button>';}).join("");
     if(!c&&!here.length) body+='<p class="mute">'+(p?L("Workout by plan, no notes.","Тренировка по плану, заметок нет."):L("Nothing here.","Здесь пусто."))+'</p>';
     return page(body+'</div>')+navHtml();
   },
@@ -783,15 +825,27 @@ var screens={
     return page(body)+navHtml();
   },
   plan:function(){
-    var P=plan(), d=Math.min(ui.day||0,P.days.length-1); ui.day=d;
-    var body='<div class="col"><h1>'+L("Plan","План")+'</h1><div class="row">'+P.days.map(function(x,i){return '<button class="grow" data-act="pday" data-v="'+i+'" style="'+(i===d?"background:var(--accent);color:var(--ink)":"")+'" aria-pressed="'+(i===d)+'" aria-label="'+dayName(i+1)+'">'+(P.days.length>4?i+1:dayName(i+1))+'</button>';}).join("")+'</div>'+
-      '<div class="week" role="group" aria-label="'+L("Weekday","День недели")+'">'+[1,2,3,4,5,6,0].map(function(x){var on=weekday(P.days,d)===x;return '<button data-act="pwd" data-v="'+x+'" class="'+(on?"on":"")+'" aria-pressed="'+on+'"'+(planLoaded?"":" disabled")+'>'+WD[LANG()][x]+'</button>';}).join("")+'</div>'+
-      P.days[d].exercises.map(function(e,i){return '<div class="pl"><button class="exline" data-act="pedit" data-v="'+i+'">'+pic(e.name)+'<span><span>'+esc(exName(e.name))+'</span>'+dose(e.sets,e)+'<small>'+L("rest "+e.rest+" s","отдых "+e.rest+" с")+'</small></span></button><button data-act="pup" data-v="'+i+'" aria-label="'+L("Move up","Выше")+'"'+(i?"":" disabled")+'>↑</button><button data-act="pdown" data-v="'+i+'" aria-label="'+L("Move down","Ниже")+'"'+(i<P.days[d].exercises.length-1?"":" disabled")+'>↓</button></div>';}).join("")+
+    var P=plan(), d=Math.min(ui.day||0,P.days.length-1), off=planLoaded?"":" disabled"; ui.day=d;
+    var rows=function(l){return l.map(function(e,i){return '<div class="pl"><button class="exline" data-act="pedit" data-v="'+i+'">'+pic(e.name)+'<span><span>'+esc(exName(e.name))+'</span>'+dose(e.sets,e)+'<small>'+L("rest "+e.rest+" s","отдых "+e.rest+" с")+'</small></span></button><button data-act="pup" data-v="'+i+'" aria-label="'+L("Move up","Выше")+'"'+(i?"":" disabled")+'>↑</button><button data-act="pdown" data-v="'+i+'" aria-label="'+L("Move down","Ниже")+'"'+(i<l.length-1?"":" disabled")+'>↓</button></div>';}).join("");};
+    var add='<button class="big" data-act="padd"'+off+'>'+L("Add exercise","Добавить упражнение")+'</button>', T=single(ui.tpl);
+    if(T) return page('<div class="col"><div class="row"><button class="ghost" data-act="tab" data-v="own">'+L("Back","Назад")+'</button><h1 class="grow own" style="text-align:right">'+esc(T.title)+'</h1></div>'+
+      (T.exercises.length?rows(T.exercises):'<p class="mute">'+L("No exercises yet. Add the first one.","Упражнений пока нет. Добавь первое.")+'</p>')+
+      '<div class="row"><button class="ghost grow" data-act="rename">'+L("Rename","Переименовать")+'</button><button class="ghost grow" data-act="owndrop">'+L("Delete","Удалить")+'</button></div></div>',add)+navHtml();
+    var head='<div class="col"><h1>'+L("Plan","План")+'</h1><div class="seg2">'+[["",L("By days","По дням")],["own",L("Outside the plan","Вне плана")]].map(function(t){var on=(ui.tab||"")===t[0];return '<button data-act="tab" data-v="'+t[0]+'" class="'+(on?"on":"")+'" aria-pressed="'+on+'">'+t[1]+'</button>';}).join("")+'</div>';
+    if(ui.tab==="own"){
+      var own=docsOf("single");
+      return page(head+'<p class="mute">'+L("Workouts for any day. You start them from Home, they do not shift the plan.","Тренировки на любой день. Запускаются с главной и не сдвигают план.")+'</p>'+own.map(function(t){return '<button class="item" data-act="ownopen" data-v="'+esc(t.key)+'"><b>'+esc(t.title)+'</b><span class="mute">'+L("Exercises: ","Упражнений: ")+t.exercises.length+'</span></button>';}).join("")+'</div>',
+        '<button class="big" data-act="ownadd"'+off+'>'+L("Create a workout","Создать тренировку")+'</button>')+navHtml();
+    }
+    var body=head+'<button class="item" data-act="plans"'+off+'><b>'+esc(planTitle(P))+'</b><span class="tag">'+L("My plans","Мои планы")+'</span></button><div class="row">'+P.days.map(function(x,i){return '<button class="grow" data-act="pday" data-v="'+i+'" style="'+(i===d?"background:var(--accent);color:var(--ink)":"")+'" aria-pressed="'+(i===d)+'" aria-label="'+esc(dayName(i+1))+'">'+(P.days.length>3?i+1:dayNum(i+1))+'</button>';}).join("")+'</div>'+
+      '<div class="row"><h2 class="grow own">'+esc(dayName(d+1))+'</h2><button class="ghost" data-act="rename"'+off+'>'+L("Rename","Переименовать")+'</button></div>'+
+      '<div class="week" role="group" aria-label="'+L("Weekday","День недели")+'">'+[1,2,3,4,5,6,0].map(function(x){var on=weekday(P.days,d)===x;return '<button data-act="pwd" data-v="'+x+'" class="'+(on?"on":"")+'" aria-pressed="'+on+'"'+off+'>'+WD[LANG()][x]+'</button>';}).join("")+'</div>'+
+      (P.days[d].exercises.length?rows(P.days[d].exercises):'<p class="mute">'+L("No exercises yet. Add the first one.","Упражнений пока нет. Добавь первое.")+'</p>')+
       '<div class="row"><button class="ghost grow" data-act="dayadd"'+(planLoaded&&P.days.length<7?"":" disabled")+'>'+L("+ day","+ день")+'</button><button class="ghost grow" data-act="daydrop"'+(planLoaded&&P.days.length>1?"":" disabled")+'>'+L("− day","− день")+'</button></div>'+
       '<section class="card col"><b>'+L("Account","Аккаунт")+'</b>'+(gymSync.repo()?'<span>'+esc(gymSync.repo())+'</span>':"")+'<span class="mute" id="syncst">'+esc(gymSync.status())+'</span><button data-act="sync">'+(gymSync.repo()?L("Manage account","Управление аккаунтом"):L("Sign in","Войти"))+'</button></section>'+
       '<section class="card col"><b>'+L("AI coach","ИИ-тренер")+'</b><span class="mute">'+(chatLink()?L("Link saved","Ссылка сохранена"):L("Not set up","Не настроен"))+'</span><button data-act="aicfg">'+L("Connect AI","Подключить ИИ")+'</button><button data-act="chatcfg">'+L("Chat link","Ссылка на чат")+'</button></section>'+
       '<section class="card col"><b>'+L("Setup video","Видео по настройке")+'</b><span class="mute">'+(setup.done?L("Everything is set up","Всё настроено"):L("Steps left: ","Осталось шагов: ")+setupSteps().filter(function(x){return !x;}).length)+'</span><button data-act="guide">'+L("Open","Открыть")+'</button><button data-act="news">'+L("What's new","Что нового")+'</button></section></div>';
-    return page(body,'<button class="big" data-act="padd"'+(planLoaded?"":" disabled")+'>'+L("Add exercise","Добавить упражнение")+'</button>')+navHtml();
+    return page(body,add)+navHtml();
   }
 };
 function setLine(x){return (x.w==null?"–":fmt(x.w))+'<small>'+L("kg ×","кг ×")+'</small>'+(x.r==null?"–":esc(x.r));}
@@ -824,7 +878,7 @@ function typing(){var a=document.activeElement;return a&&app.contains(a)&&/INPUT
 function render(fromData){
   if(fromData&&typing()){pending=true;return;}
   pending=false;
-  var m=$("main"), y=m?m.scrollTop:0, key=ui.screen+":"+(ui.ex||0)+":"+(ui.day||0);
+  var m=$("main"), y=m?m.scrollTop:0, key=ui.screen+":"+(ui.ex||0)+":"+(ui.day||0)+":"+(ui.tab||"")+":"+(ui.tpl||"");
   app.innerHTML=(screens[ui.screen]||screens.home)();
   if(render.key===key&&$("main")) $("main").scrollTop=y;
   render.key=key;
@@ -847,7 +901,7 @@ sheet.addEventListener("click",function(e){
 });
 function allNames(){
   var n=[];
-  plan().days.forEach(function(d){d.exercises.forEach(function(e){n.push(e.name);});});
+  plan().days.concat(docsOf("single")).forEach(function(d){d.exercises.forEach(function(e){n.push(e.name);});});
   workouts().forEach(function(w){w.exercises.forEach(function(e){n.push(e.name);});});
   return n.filter(function(x,i){return n.indexOf(x)===i;}).sort(function(a,b){return exName(a).localeCompare(exName(b));});
 }
@@ -885,7 +939,7 @@ function restSheet(){
       '<label class="check"><input type="checkbox" id="ron"'+(c.on?" checked":"")+'>'+L("Start after a set","Запускать после подхода")+'</label>'+
       '<label class="check"><input type="checkbox" id="rsnd"'+(c.sound?" checked":"")+'>'+L("Sound at the end","Звук в конце")+'</label>'+
       (c.sound?'<label class="check"><input type="checkbox" id="rbg"'+(c.bg?" checked":"")+'>'+L("Sound with the screen off","Звук при выключенном экране")+'</label><p class="mute">'+(c.bg?bgmsg||L("Music from other apps stops during the rest.","Музыка из других приложений на время отдыха остановится."):L("Works without internet, but stops music from other apps.","Работает без интернета, но останавливает музыку из других приложений."))+'</p>':"")+
-      (PUSH?'<label class="check"><input type="checkbox" id="rpush"'+(c.push?" checked":"")+'>'+L("Notify when the phone is locked","Уведомление при заблокированном экране")+'</label>'+(msg?'<p class="mute" role="status">'+msg+'</p>':"")+(c.push?'<button data-s="ptest">'+L("Test the notification","Проверить уведомление")+'</button>':"")+'<p class="mute">Gym v19</p>':"")+
+      (PUSH?'<label class="check"><input type="checkbox" id="rpush"'+(c.push?" checked":"")+'>'+L("Notify when the phone is locked","Уведомление при заблокированном экране")+'</label>'+(msg?'<p class="mute" role="status">'+msg+'</p>':"")+(c.push?'<button data-s="ptest">'+L("Test the notification","Проверить уведомление")+'</button>':"")+'<p class="mute">Gym v20</p>':"")+
       (c.on?'<div class="chips">'+opts.map(function(o){return '<button data-s="sec" data-v="'+o+'" class="'+(o===c.sec?"on":"")+'" aria-pressed="'+(o===c.sec)+'">'+(o?mmss(o):L("From the plan","По плану")+(own?" ("+mmss(own)+")":""))+'</button>';}).join("")+'</div>'+
       '<label>'+L("Your own time, seconds","Своё время, секунд")+'<input id="rsec" inputmode="numeric" placeholder="–" value="'+(c.sec||"")+'"></label>'+
       '<p class="mute">'+(c.sec?L("The same rest after every exercise.","Одинаковый отдых после всех упражнений."):L("Every exercise has its own rest. Change it in the Plan tab.","У каждого упражнения свой отдых. Меняется во вкладке «План»."))+'</p>':"")+
@@ -967,7 +1021,7 @@ function finishSheet(){
   });
 }
 function workoutText(w){
-  return dayName(w.day)+" — "+fullDate(w.date)+(w.duration?", "+durText(w.duration):"")+"\n"+w.exercises.map(function(e){
+  return workName(w)+" — "+fullDate(w.date)+(w.duration?", "+durText(w.duration):"")+"\n"+w.exercises.map(function(e){
     return exName(e.name)+(e.replaced?L(" (instead of "," (вместо ")+exName(e.replaced)+")":"")+": "+e.sets.map(setText).join(", ")+(e.note?"\n  "+L("Note: ","Заметка: ")+e.note:"");
   }).join("\n");
 }
@@ -1018,7 +1072,7 @@ function exportFile(btn){
   var sep=L(",",";");
   var rows=[[L("Date","Дата"),L("Day","День"),L("Exercise","Упражнение"),L("Set","Подход"),L("Weight, kg","Вес, кг"),L("Reps","Повторы"),L("Instead of","Вместо"),L("Note","Заметка"),L("Workout time, minutes","Время тренировки, минут")].map(q).join(sep)];
   doneList().slice().reverse().forEach(function(w){w.exercises.forEach(function(e){
-    (e.sets.length?e.sets:[{}]).forEach(function(s,i){rows.push([q(fullDate(w.date)),q(dayName(w.day)),q(exName(e.name)),e.sets.length?i+1:"",fmt(s.w),s.r==null?"":s.r,q(e.replaced?exName(e.replaced):""),q(e.note),w.duration?Math.round(w.duration/60):""].join(sep));});
+    (e.sets.length?e.sets:[{}]).forEach(function(s,i){rows.push([q(fullDate(w.date)),q(workName(w)),q(exName(e.name)),e.sets.length?i+1:"",fmt(s.w),s.r==null?"":s.r,q(e.replaced?exName(e.replaced):""),q(e.note),w.duration?Math.round(w.duration/60):""].join(sep));});
   });});
   var csv="\ufeff"+rows.join("\r\n");
   var fallback=function(){textSheet(L("Could not save the file. Copy the text","Файл сохранить не вышло. Скопируй текст"),csv);};
@@ -1027,15 +1081,90 @@ function exportFile(btn){
     d.save({filename:"workouts-"+today()+".csv",data:csv}).then(function(){btn.textContent=L("File ready","Файл готов");},function(err){if(!err||!/declin|cancel|denied/i.test(err.code+" "+err.message))fallback();});
   });
 }
-function editPlan(fn){var P=clone(plan());fn(P.days[ui.day||0].exercises);put("meta/plan",P);render();}
+/* The plan screen edits either a Day of the plan or a workout outside it. */
+function editDay(fn){
+  var t=single(ui.tpl);
+  if(t){t=clone(t);fn(t);put("single/"+ui.tpl,t);}
+  else{var P=clone(plan());fn(P.days[ui.day||0]);put("meta/plan",P);}
+  render();
+}
+function editPlan(fn){editDay(function(d){fn(d.exercises);});}
+function planTitle(P){return P.name||L("Main plan","Основной план");}
+function titleOf(id){return $(id).value.replace(/\s+/g," ").trim().slice(0,24);}
+function nameSheet(head,value,must,fn){
+  openSheet('<h2>'+head+'</h2><input id="nm" maxlength="24" autocomplete="off" enterkeyhint="done" value="'+esc(value)+'" aria-label="'+L("Title","Название")+'"><button class="big" data-s="ok">'+L("Save","Сохранить")+'</button>'+cancelBtn(),{
+    ok:function(){var v=titleOf("#nm");if(must&&!v){$("#nm").focus();return;}closeSheet();fn(v);}
+  });
+}
+function renameDay(){
+  var t=single(ui.tpl);
+  if(t) nameSheet(L("Workout title","Название тренировки"),t.title,true,function(v){editDay(function(x){x.title=v;});});
+  else nameSheet(L("Title of Day "+((ui.day||0)+1),"Название: день "+((ui.day||0)+1)),plan().days[ui.day||0].title||"",false,function(v){editDay(function(x){if(v)x.title=v;else delete x.title;});});
+}
+var WEEKS=[0,[1],[1,4],[1,3,5],[1,2,4,5],[1,2,3,5,6],[1,2,3,4,5,6],[1,2,3,4,5,6,0]];
+function newId(l){return l+Date.now().toString(36);}
+/* The plan in use goes to plans/, the chosen one takes its place. */
+function usePlan(next,key){
+  var cur=clone(plan());
+  put("plans/"+(cur.id||"main"),cur);
+  if(key) put("plans/"+key,null);
+  delete next.key;put("meta/plan",next);
+  pickedDay=null;ui.day=0;ls("ui",ui);closeSheet();render();
+}
+function plansSheet(){
+  var P=plan(), others=docsOf("plans").filter(function(x){return x.key!==(P.id||"main");});
+  openSheet('<h2>'+L("My plans","Мои планы")+'</h2><button class="item on" data-s="ren"><b>'+esc(planTitle(P))+'</b><span>'+L("In use","Используется")+'</span></button>'+
+    others.map(function(x){return '<div class="row"><button class="item grow" data-s="use" data-k="'+esc(x.key)+'"><b>'+esc(planTitle(x))+'</b><span class="mute">'+L("Days: ","Дней: ")+x.days.length+'</span></button><button data-s="del" data-k="'+esc(x.key)+'" aria-label="'+L("Delete the plan","Удалить план")+'">✕</button></div>';}).join("")+
+    (others.length?'<p class="mute">'+L("Tap a plan to switch to it. Your history stays.","Нажми на план, чтобы перейти на него. История останется.")+'</p>':"")+
+    '<button class="big" data-s="add">'+L("Create a plan","Создать план")+'</button><button data-s="ren">'+L("Rename the current plan","Переименовать текущий план")+'</button>'+cancelBtn(),{
+    use:function(b){
+      if(active()){openSheet('<h2>'+L("Finish the workout first","Сначала заверши тренировку")+'</h2>'+cancelBtn());return;}
+      var x=view("plans/"+b.dataset.k); if(x) usePlan(clone(x),b.dataset.k);
+    },
+    del:function(b){var k=b.dataset.k;confirmSheet(L("Delete this plan? Past workouts stay.","Удалить этот план? Прошлые тренировки останутся."),L("Delete","Удалить"),function(){put("plans/"+k,null);render();plansSheet();});},
+    ren:function(){nameSheet(L("Plan title","Название плана"),P.name||"",false,function(v){var x=clone(plan());if(v)x.name=v;else delete x.name;put("meta/plan",x);render();});},
+    add:function(){if(active())openSheet('<h2>'+L("Finish the workout first","Сначала заверши тренировку")+'</h2>'+cancelBtn());else newPlan();}
+  });
+}
+function chips(list,on,act){return '<div class="chips">'+list.map(function(o){return '<button data-s="'+act+'" data-v="'+esc(o[0])+'" class="'+(o[0]===on?"on":"")+'" aria-pressed="'+(o[0]===on)+'">'+esc(o[1])+'</button>';}).join("")+'</div>';}
+function newPlan(){
+  var from="3", title="";
+  (function draw(){
+    openSheet('<h2>'+L("New plan","Новый план")+'</h2><label>'+L("Title","Название")+'<input id="nm" maxlength="24" autocomplete="off" value="'+esc(title)+'"></label><b>'+L("Training days a week","Тренировок в неделю")+'</b>'+
+      chips(["1","2","3","4","5","6","7"].map(function(x){return [x,x];}),from,"from")+'<b>'+L("Or start from a copy","Или начни с копии")+'</b>'+chips([["copy",planTitle(plan())]],from,"from")+
+      '<button class="big" data-s="ok">'+L("Create","Создать")+'</button>'+cancelBtn(),{
+      from:function(b){title=$("#nm").value;from=b.dataset.v;draw();},
+      ok:function(){
+        var v=titleOf("#nm"); if(!v){$("#nm").focus();return;}
+        var P=from==="copy"?clone(plan()):{days:WEEKS[+from].map(function(wd,i){return {name:"Day "+(i+1),wd:wd,exercises:[]};})};
+        P.id=newId("p");P.name=v;usePlan(P);
+      }
+    });
+  })();
+}
+function newSingle(){
+  var from="", title="";
+  (function draw(){
+    openSheet('<h2>'+L("New workout","Новая тренировка")+'</h2><label>'+L("Title","Название")+'<input id="nm" maxlength="24" autocomplete="off" value="'+esc(title)+'"></label><b>'+L("Exercises","Упражнения")+'</b>'+
+      chips([["",L("Empty","Пусто")]].concat(plan().days.map(function(d,i){return [String(i+1),L("Copy: ","Копия: ")+dayName(i+1)];})),from,"from")+
+      '<button class="big" data-s="ok">'+L("Create","Создать")+'</button>'+cancelBtn(),{
+      from:function(b){title=$("#nm").value;from=b.dataset.v;draw();},
+      ok:function(){
+        var v=titleOf("#nm"); if(!v){$("#nm").focus();return;}
+        var id=newId("s");put("single/"+id,{title:v,exercises:from?clone(plan().days[from-1].exercises):[]});
+        closeSheet();ui.tab="own";ui.tpl=id;ls("ui",ui);render();
+      }
+    });
+  })();
+}
 function planSheet(i,name){
-  var isNew=i==null, old=isNew?null:plan().days[ui.day||0].exercises[i], lib=LIBMAP[name]||{}, e;
+  var isNew=i==null, old=isNew?null:(single(ui.tpl)||plan().days[ui.day||0]).exercises[i], lib=LIBMAP[name]||{}, e;
   if(name) e={name:name,sets:lib.sets||3,min:lib.min||8,max:lib.max||12,rest:lib.rest||90,perArm:!!lib.side}; else e=old;
   var u=unitOf(e.name);
   openSheet('<div class="exline">'+pic(e.name)+'<span><h2>'+esc(exName(e.name))+'</h2><span class="mute">'+(LIBMAP[e.name]?T4(GROUPS[LIBMAP[e.name].group])+" · "+T4(EQUIP[LIBMAP[e.name].eq]):L("Your own","Свои"))+'</span></span></div><button data-s="other">'+L("Choose another","Выбрать другое")+'</button>'+
     '<div class="row"><label class="grow">'+L("Sets","Подходы")+'<input id="ps" inputmode="numeric" value="'+e.sets+'"></label><label class="grow">'+(u==="s"?L("Seconds from","Секунд от"):u==="min"?L("Minutes from","Минут от"):L("Reps from","Повторы от"))+'<input id="pa" inputmode="numeric" value="'+e.min+'"></label><label class="grow">'+L("to","до")+'<input id="pb" inputmode="numeric" value="'+e.max+'"></label></div>'+
     '<label>'+L("Rest, seconds","Отдых, секунд")+'<input id="pr" inputmode="numeric" value="'+e.rest+'"></label><label class="check"><input type="checkbox" id="pp"'+(e.perArm?" checked":"")+'>'+L("Per side","На каждую сторону")+'</label>'+
-    '<button class="big" data-s="ok">'+L("Save","Сохранить")+'</button>'+(isNew?"":'<button class="danger" data-s="del">'+L("Remove from plan","Убрать из плана")+'</button>')+cancelBtn(),{
+    '<button class="big" data-s="ok">'+L("Save","Сохранить")+'</button>'+(isNew?"":'<button class="danger" data-s="del">'+(single(ui.tpl)?L("Remove","Убрать"):L("Remove from plan","Убрать из плана"))+'</button>')+cancelBtn(),{
     other:function(){pickSheet(L("Choose an exercise","Выбери упражнение"),"",function(n){planSheet(i,n);});},
     ok:function(){
       var int=function(id,d,hi){var n=Math.round(num($(id).value)||d);return Math.min(Math.max(n,1),hi);}, top=u?600:100;
@@ -1198,8 +1327,8 @@ app.addEventListener("click",function(ev){
   var a=b.dataset.act, v=b.dataset.v, n=Number(v), c;
   if(a==="nav") go(v);
   else if(a==="langs") langSheet();
-  else if(a==="pick"){if(!active()){pickedDay=n;render();}}
-  else if(a==="start") start(n);
+  else if(a==="pick"){if(!active()){pickedDay=isNaN(n)?v:n;render();}}
+  else if(a==="start") start(isNaN(n)?v:n);
   else if(a==="resume") resume();
   else if(a==="ex"){ui.ex=n;ui.set=null;ls("ui",ui);render();}
   else if(a==="sel"){ui.set=n;ls("ui",ui);render();}
@@ -1242,6 +1371,12 @@ app.addEventListener("click",function(ev){
   else if(a==="news") showNews(true);
   else if(a==="tochat") toChat(b);
   else if(a==="padd") pickSheet(L("Choose an exercise","Выбери упражнение"),"",function(x){planSheet(null,x);});
+  else if(a==="tab"){ui.tab=v;delete ui.tpl;ls("ui",ui);render();}
+  else if(a==="plans") plansSheet();
+  else if(a==="rename") renameDay();
+  else if(a==="ownadd") newSingle();
+  else if(a==="ownopen"){ui.tpl=v;ls("ui",ui);render();}
+  else if(a==="owndrop") confirmSheet(L("Delete this workout? Past workouts stay.","Удалить эту тренировку? Прошлые останутся."),L("Delete","Удалить"),function(){put("single/"+ui.tpl,null);delete ui.tpl;ls("ui",ui);render();});
   else if(a==="dayadd") addDay();
   else if(a==="daydrop") dropDay();
   else if(a==="pup"||a==="pdown") editPlan(function(l){var j=a==="pup"?n-1:n+1;var t=l[n];l[n]=l[j];l[j]=t;});
