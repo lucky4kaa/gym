@@ -1,5 +1,5 @@
 /* The app opens offline: serve the cached copy, fetch updates in the background. */
-var CACHE = "gym-v13";
+var CACHE = "gym-v14";
 var SHELL = ["./", "index.html", "lang.js", "exercises.js", "store.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "guide-ru.jpg", "guide-en.jpg"];
 
 self.addEventListener("install", function (e) {
@@ -26,5 +26,16 @@ self.addEventListener("fetch", function (e) {
       if (hit) { e.waitUntil(fresh.catch(function () {})); return hit; }
       return fresh;
     });
+  }));
+});
+/* End of the rest: the notification must be shown every time, or the phone cancels the permission. */
+self.addEventListener("push", function (e) {
+  var d = {}; try { d = e.data.json(); } catch (x) {}
+  e.waitUntil(self.registration.showNotification(d.title || "Gym", { body: d.body || "", tag: "rest", renotify: true, icon: "icon-180.png" }));
+});
+self.addEventListener("notificationclick", function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+    return list.length ? list[0].focus() : self.clients.openWindow("./");
   }));
 });

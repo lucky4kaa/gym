@@ -1,0 +1,9 @@
+{
+  "name": "gym-push",
+  "main": "src/index.js",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "REST", "class_name": "Rest" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Rest"] }],
+  "vars": { "ORIGIN": "https://lucky4kaa.github.io" }
+}
