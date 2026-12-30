@@ -573,12 +573,15 @@ function openAudio(){
 }
 function beep(){
   if(!restCfg().sound||!audio||audio.state!=="running") return;
-  [0,.25,.5].forEach(function(d){
-    var o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+d;
-    o.frequency.value=880;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.4,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.18);
-    o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.2);
-  });
-  if(navigator.vibrate) navigator.vibrate([200,100,200]);
+  /* Three rising double rings. A square wave with a limiter is the loudest sound a phone speaker can give. */
+  var out=audio.createDynamicsCompressor(),vol=audio.createGain();
+  out.threshold.value=-12;out.ratio.value=12;out.attack.value=.002;out.release.value=.08;vol.gain.value=1;out.connect(vol);vol.connect(audio.destination);
+  [0,.5,1].forEach(function(at){[[0,1760],[.16,2349]].forEach(function(n){
+    var o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+at+n[0];
+    o.type="square";o.frequency.value=n[1];g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.9,t+.01);g.gain.setValueAtTime(.9,t+.13);g.gain.exponentialRampToValueAtTime(.0001,t+.17);
+    o.connect(g);g.connect(out);o.start(t);o.stop(t+.18);
+  });});
+  if(navigator.vibrate) navigator.vibrate([300,150,300,150,300]);
 }
 /* Length of a workout in seconds. If Finish was forgotten for half an hour, it counts up to the last set. */
 function lengthOf(w){
@@ -597,19 +600,28 @@ function pushOk(){return !!PUSH&&"serviceWorker" in navigator&&"PushManager" in 
 function sendSignal(ms){
   if(!pushSub) return Promise.resolve(false);
   planned=ms>0;lastN=Math.max(Date.now(),lastN+1);
-  return fetch(PUSH+"/rest",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json"},body:JSON.stringify({sub:pushSub,n:lastN,in:ms>0?ms:0,title:L("Rest is over","Отдых окончен"),body:L("Time for the next set","Пора делать следующий подход")})}).then(function(r){return r.ok;},function(){return false;});
+  if(ms>0) clearNotes();
+  return post("/rest",{sub:pushSub,n:lastN,in:ms>0?ms:0,title:L("Rest is over","Отдых окончен"),body:L("Time for the next set","Пора делать следующий подход")}).then(function(r){return r.ok;},function(){return false;});
 }
+/* Plain text needs no extra permission request, so the message leaves the phone before it is locked. */
+function post(path,data){
+  var o={method:"POST",keepalive:true,headers:{"Content-Type":"text/plain"},body:JSON.stringify(data)};
+  return fetch(PUSH+path,o).catch(function(){delete o.keepalive;return fetch(PUSH+path,o);});
+}
+function clearNotes(){navigator.serviceWorker.ready.then(function(reg){return reg.getNotifications?reg.getNotifications():[];}).then(function(l){l.forEach(function(x){x.close();});}).catch(function(){});}
+/* What the push service of the phone answered to the last notification. */
+function lastSignal(n){return post("/last",{sub:pushSub,n:n}).then(function(r){return r.json();}).then(function(d){return d.last&&d.last.n===n?d.last:null;});}
 function signal(){
   if(!restCfg().push||!pushSub) return;
   var ms=restEnd-Date.now();
   if(ms>1000) sendSignal(ms); else if(planned) sendSignal(0);
 }
 /* The subscription lives in the browser; it is renewed here if the phone dropped it. */
-function pushOn(){
+function pushOn(renew){
   return fetch(PUSH+"/key").then(function(r){if(!r.ok)throw new Error("key");return r.json();}).then(function(k){
     var raw=Uint8Array.from(atob(k.key.replace(/-/g,"+").replace(/_/g,"/")),function(c){return c.charCodeAt(0);});
     return navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription().then(function(old){
-      var same=old&&ls("pushkey")===k.key;
+      var same=old&&!renew&&ls("pushkey")===k.key;
       return same?old:(old?old.unsubscribe():Promise.resolve()).then(function(){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});});
     });}).then(function(sub){ls("pushkey",k.key);pushSub=sub.toJSON();return true;});
   });
@@ -622,8 +634,6 @@ if(pushOk()&&restCfg().push&&Notification.permission==="granted") pushOn().then(
 function tick(){
   var d=$(".dur"), w=d&&active(); if(w) d.textContent=mmss((Date.now()-w.startedAt)/1000);
   if(restEnd&&Date.now()>=restEnd&&rung!==restEnd){rung=restEnd;if(Date.now()-restEnd<2000)beep();}
-  /* The app is open and will beep by itself: no need for a notification. */
-  if(planned&&restEnd>Date.now()&&!document.hidden&&restCfg().sound&&audio&&audio.state==="running"&&restEnd-Date.now()<2500) sendSignal(0);
   var box=$("#rest"); if(!box) return;
   if(!restEnd||Date.now()-restEnd>15*60000){box.hidden=true;box.style.display="none";return;}
   var left=Math.ceil((restEnd-Date.now())/1000), over=left<=0;
@@ -842,24 +852,42 @@ function restSheet(){
     openSheet('<h2>'+L("Rest timer","Таймер отдыха")+'</h2><p class="mute">'+L("Starts by itself after every set you mark.","Запускается сам после каждого отмеченного подхода.")+'</p>'+
       '<label class="check"><input type="checkbox" id="ron"'+(c.on?" checked":"")+'>'+L("Start after a set","Запускать после подхода")+'</label>'+
       '<label class="check"><input type="checkbox" id="rsnd"'+(c.sound?" checked":"")+'>'+L("Sound at the end","Звук в конце")+'</label>'+
-      (PUSH?'<label class="check"><input type="checkbox" id="rpush"'+(c.push?" checked":"")+'>'+L("Notify when the phone is locked","Уведомление при заблокированном экране")+'</label>'+(msg?'<p class="mute" role="status">'+msg+'</p>':""):"")+
+      (PUSH?'<label class="check"><input type="checkbox" id="rpush"'+(c.push?" checked":"")+'>'+L("Notify when the phone is locked","Уведомление при заблокированном экране")+'</label>'+(msg?'<p class="mute" role="status">'+msg+'</p>':"")+(c.push?'<button data-s="ptest">'+L("Test the notification","Проверить уведомление")+'</button>':""):"")+
       (c.on?'<div class="chips">'+opts.map(function(o){return '<button data-s="sec" data-v="'+o+'" class="'+(o===c.sec?"on":"")+'" aria-pressed="'+(o===c.sec)+'">'+(o?mmss(o):L("From the plan","По плану")+(own?" ("+mmss(own)+")":""))+'</button>';}).join("")+'</div>'+
       '<label>'+L("Your own time, seconds","Своё время, секунд")+'<input id="rsec" inputmode="numeric" placeholder="–" value="'+(c.sec||"")+'"></label>'+
       '<p class="mute">'+(c.sec?L("The same rest after every exercise.","Одинаковый отдых после всех упражнений."):L("Every exercise has its own rest. Change it in the Plan tab.","У каждого упражнения свой отдых. Меняется во вкладке «План»."))+'</p>':"")+
       '<button class="big" data-s="done">'+L("Done","Готово")+'</button>',{
+      ptest:function(){test().catch(function(e){say(true,fail+" ("+esc(String(e&&e.message||e).slice(0,120))+")");});},
       sec:function(b){c.sec=Number(b.dataset.v);draw();},
       done:function(){var i=$("#rsec");if(i){var n=Math.round(num(i.value)||0);c.sec=n?Math.min(Math.max(n,5),900):0;ls("restcfg",c);}closeSheet();render();}
     });
     $("#ron").addEventListener("change",function(){c.on=this.checked;if(!c.on)setRest(0);draw();});
     $("#rsnd").addEventListener("change",function(){c.sound=this.checked;ls("restcfg",c);if(c.sound){openAudio();setTimeout(beep,150);}});
     if($("#rpush")) $("#rpush").addEventListener("change",function(){
-      function say(on,text){c.push=on;msg=text;ls("restcfg",c);if($("#rpush"))draw();}
       if(!this.checked){pushOff();say(false,"");return;}
       if(!pushOk()){say(false,L("Open the app from the Home Screen icon: notifications work only there.","Открой приложение с иконки на экране «Домой»: уведомления работают только так."));return;}
       Notification.requestPermission().then(function(p){
         if(p!=="granted"){say(false,L("Notifications are blocked. Allow them for Gym in the phone settings.","Уведомления запрещены. Разреши их для Gym в настройках телефона."));return;}
-        return pushOn().then(function(){return restEnd-Date.now()>5000?signal():sendSignal(5000);}).then(function(){say(true,L("Done. Lock the phone now: a test notification comes in 5 seconds.","Готово. Заблокируй телефон: через 5 секунд придёт пробное уведомление."));});
-      }).catch(function(){say(false,L("Could not turn on notifications. Check the internet and try again.","Не удалось включить уведомления. Проверь интернет и попробуй ещё раз."));});
+        return test();
+      }).catch(function(e){say(false,fail+" ("+esc(String(e&&e.message||e).slice(0,120))+")");});
+    });
+  }
+  var fail=L("Could not turn on notifications. Check the internet and try again.","Не удалось включить уведомления. Проверь интернет и попробуй ещё раз.");
+  function say(on,text){c.push=on;msg=text;ls("restcfg",c);if($("#rpush"))draw();}
+  /* A test uses a new subscription, so a broken one is replaced. */
+  function test(){
+    return pushOn(true).then(function(){return sendSignal(8000);}).then(function(ok){
+      if(!ok){say(false,fail);return;}
+      var n=lastN, tries=0;
+      say(true,L("Lock the phone now: a test notification comes in 8 seconds. Then come back here.","Заблокируй телефон: через 8 секунд придёт пробное уведомление. Потом вернись сюда."));
+      setTimeout(function look(){
+        if(lastN!==n) return;
+        lastSignal(n).then(function(l){
+          if(!l&&tries++<5){setTimeout(look,2000);return;}
+          say(true,l&&l.code>=200&&l.code<300?L("The notification was sent and accepted. If it did not appear, open Settings → Notifications → Gym and turn on the lock screen, banners and sounds.","Уведомление отправлено и принято. Если оно не появилось, открой Настройки → Уведомления → Gym и включи экран блокировки, баннеры и звуки."):
+            L("The notification was not delivered. Send this text to the developer: ","Уведомление не доставлено. Пришли этот текст разработчику: ")+esc(l?l.code+" "+l.text:"no answer"));
+        }).catch(function(){if(tries++<5)setTimeout(look,2000);});
+      },10000);
     });
   }
   draw();
