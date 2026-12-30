@@ -177,6 +177,7 @@ label input{margin-top:4px}
 <div id="app"><main><p class="mute">Loading…</p></main></div>
 <div id="guide" hidden><div></div></div>
 <div id="sheet" hidden><div></div></div>
+<script src="lang.js"></script>
 <script src="store.js"></script>
 <script>
 (function(){
@@ -193,23 +194,25 @@ function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){retur
 function clone(o){return JSON.parse(JSON.stringify(o));}
 function ls(k,v){try{ if(v===undefined) return JSON.parse(localStorage.getItem("gym."+k)); if(v===null) localStorage.removeItem("gym."+k); else localStorage.setItem("gym."+k,JSON.stringify(v)); }catch(e){return null;}}
 function num(s){var n=parseFloat(String(s).replace(",",".").replace(/[^0-9.]/g,""));return isFinite(n)?Math.min(Math.round(n*100)/100,9999):null;}
-function fmt(n){return n==null?"":L(String(n),String(n).replace(".",","));}
+function fmt(n){return n==null?"":LANG()==="en"?String(n):String(n).replace(".",",");}
 function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
+var MONTHS_NL=["jan","feb","mrt","apr","mei","jun","jul","aug","sep","okt","nov","dec"];
 var MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-function short(iso){var p=String(iso).split("-");return L(+p[2]+" "+MONTHS[p[1]-1],p[2]+"."+p[1]);}
-function fullDate(iso){var y=String(iso).split("-")[0];return short(iso)+L(" ",".")+y;}
+function short(iso){var p=String(iso).split("-");var l=LANG();return l==="en"||l==="nl"?+p[2]+" "+(l==="nl"?MONTHS_NL:MONTHS)[p[1]-1]:p[2]+"."+p[1];}
+function fullDate(iso){var y=String(iso).split("-")[0];return short(iso)+(/^(en|nl)$/.test(LANG())?" ":".")+y;}
 function dayName(n){return L("Day ","День ")+n;}
 /* Stored names are always English, translation happens on screen only. */
 var EX_RU={"Barbell Back Squat":"Приседания со штангой","Barbell Bench Press":"Жим штанги лёжа","Incline Barbell Bench Press":"Жим штанги на наклонной","Seated Cable Row":"Тяга нижнего блока сидя","Dumbbell Lateral Raise":"Махи гантелями в стороны","Cable Tricep Pushdown":"Разгибание рук на блоке","Standing Calf Raise":"Подъёмы на носки стоя","Back Extension":"Гиперэкстензия","Lat Pulldown":"Тяга верхнего блока","Incline Dumbbell Press":"Жим гантелей на наклонной","Reverse Pec Deck":"Обратная «бабочка»","Dumbbell Bicep Curl":"Сгибание рук с гантелями","Overhead Cable Tricep Extension":"Разгибание из-за головы на блоке","Leg Press":"Жим ногами","Single Arm Dumbbell Row":"Тяга гантели одной рукой","Leg Curl":"Сгибание ног","Cable Bicep Curl":"Сгибание рук на блоке","Cable Crunch":"Скручивания на блоке"};
-function exName(n){return L(n,EX_RU[n]||n);}
-function canon(s){var t=s.trim().toLowerCase();for(var k in EX_RU)if(k.toLowerCase()===t||EX_RU[k].toLowerCase()===t)return k;return s.trim();}
+EX.ru=EX_RU;EX.en={};
+function exName(n){return EX[LANG()][n]||n;}
+function canon(s){var t=s.trim().toLowerCase();for(var k in EX_RU)if(k.toLowerCase()===t||["ru","uk","nl"].some(function(l){return EX[l][k].toLowerCase()===t;}))return k;return s.trim();}
 function setText(s){return fmt(s.w||0)+"×"+(s.r==null?"–":s.r);}
 function step(name){return /barbell|leg press/i.test(name)?2.5:1;}
 /* n coloured pips = n sets, followed by "6–8 reps" */
 function dose(n,e){
-  var reps=e.min+(e.max>e.min?"–"+e.max:""), word=L("reps",e.max%10>1&&e.max%10<5&&(e.max<12||e.max>14)?"раза":"раз"), arm=e.perArm?L(" per arm"," на руку"):"";
+  var reps=e.min+(e.max>e.min?"–"+e.max:""), few=e.max%10>1&&e.max%10<5&&(e.max<12||e.max>14), word={en:"reps",ru:few?"раза":"раз",uk:few?"рази":"разів",nl:"herh."}[LANG()], by=/^(ru|uk)$/.test(LANG())?"по ":"", arm=e.perArm?L(" per arm"," на руку"):"";
   var pips="";for(var i=0;i<n;i++)pips+="<i></i>";
-  return '<span class="dose" role="img" aria-label="'+L("Sets: "+n+", ","Подходов: "+n+", по ")+reps+' '+word+arm+'"><span class="pips">'+pips+'</span>'+L("","по ")+'<b>'+reps+'</b> '+word+arm+'</span>';
+  return '<span class="dose" role="img" aria-label="'+L("Sets: "+n+", ","Подходов: "+n+", по ")+reps+' '+word+arm+'"><span class="pips">'+pips+'</span>'+by+'<b>'+reps+'</b> '+word+arm+'</span>';
 }
 /* ---------- pictures ---------- */
 var H=function(x,y){return '<circle class="h" cx="'+x+'" cy="'+y+'" r="5.5"/>';};
@@ -351,8 +354,8 @@ function loadOlder(before){
 var ui=ls("ui")||{screen:"home"}, pickedDay=null;
 function go(screen,extra){ui=Object.assign({screen:screen},extra||{});ls("ui",ui);var m=$("main");if(m)m.scrollTop=0;render();if($("main"))$("main").scrollTop=0;}
 /* ---------- schedule ---------- */
-var WD={en:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],ru:["Вс","Пн","Вт","Ср","Чт","Пт","Сб"]};
-var WHEN={en:["on Sunday","on Monday","on Tuesday","on Wednesday","on Thursday","on Friday","on Saturday"],ru:["в воскресенье","в понедельник","во вторник","в среду","в четверг","в пятницу","в субботу"]};
+var WD={en:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],ru:["Вс","Пн","Вт","Ср","Чт","Пт","Сб"],uk:["Нд","Пн","Вт","Ср","Чт","Пт","Сб"],nl:["Zo","Ma","Di","Wo","Do","Vr","Za"]};
+var WHEN={en:["on Sunday","on Monday","on Tuesday","on Wednesday","on Thursday","on Friday","on Saturday"],ru:["в воскресенье","в понедельник","во вторник","в среду","в четверг","в пятницу","в субботу"],uk:["у неділю","у понеділок","у вівторок","у середу","у четвер","у п’ятницю","у суботу"],nl:["op zondag","op maandag","op dinsdag","op woensdag","op donderdag","op vrijdag","op zaterdag"]};
 function weekday(days,i){return days[i].wd!=null?days[i].wd:[1,3,5][i%3];}
 function iso(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
 /* Next workout by weekday. Missed ones are not carried over.
@@ -482,7 +485,7 @@ function page(body,foot,head){return (head||"")+'<div class="status">'+esc(probl
 var screens={
   home:function(){
     var a=active(), days=plan().days, slot=nextSlot(days,doneList(),new Date()), next=slot.day, sel=a?a.day:(pickedDay||next), last=doneList()[0];
-    var body='<div class="col"><div class="row"><h1 class="grow">'+L("Workout","Тренировка")+'</h1><div class="lang" role="group" aria-label="Language">'+["en","ru"].map(function(x){return '<button data-act="lang" data-v="'+x+'" class="'+(LANG()===x?"on":"")+'" aria-pressed="'+(LANG()===x)+'">'+x.toUpperCase()+'</button>';}).join("")+'</div></div><p class="mute">'+(!loaded?L("Loading history…","Загружаю историю…"):last?L("Last: ","Прошлая: ")+dayName(last.day)+", "+fullDate(last.date):L("No history yet","Истории пока нет"))+'</p><p class="tag" id="syncwarn">'+esc(gymSync.warning())+'</p>';
+    var body='<div class="col"><div class="row"><h1 class="grow">'+L("Workout","Тренировка")+'</h1><div class="lang"><button data-act="langs" class="on" aria-label="'+L("Language","Язык")+'">'+LANG().toUpperCase()+'</button></div></div><p class="mute">'+(!loaded?L("Loading history…","Загружаю историю…"):last?L("Last: ","Прошлая: ")+dayName(last.day)+", "+fullDate(last.date):L("No history yet","Истории пока нет"))+'</p><p class="tag" id="syncwarn">'+esc(gymSync.warning())+'</p>';
     var now=server["coach/"+today()], mine=a?null:coachFor(sel);
     if(now&&now!==mine&&!now.day) body+=coachNote(now);
     body+=coachNote(mine);
@@ -726,7 +729,7 @@ function toChat(btn){
 function exportFile(btn){
   var q=function(v){v=String(v==null?"":v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};
   var sep=L(",",";");
-  var rows=[L(["Date","Day","Exercise","Set","Weight, kg","Reps","Instead of","Note"],["Дата","День","Упражнение","Подход","Вес, кг","Повторы","Вместо","Заметка"]).map(q).join(sep)];
+  var rows=[[L("Date","Дата"),L("Day","День"),L("Exercise","Упражнение"),L("Set","Подход"),L("Weight, kg","Вес, кг"),L("Reps","Повторы"),L("Instead of","Вместо"),L("Note","Заметка")].map(q).join(sep)];
   doneList().slice().reverse().forEach(function(w){w.exercises.forEach(function(e){
     (e.sets.length?e.sets:[{}]).forEach(function(s,i){rows.push([q(fullDate(w.date)),q(dayName(w.day)),q(exName(e.name)),e.sets.length?i+1:"",fmt(s.w),s.r==null?"":s.r,q(e.replaced?exName(e.replaced):""),q(e.note)].join(sep));});
   });});
@@ -755,6 +758,10 @@ function planSheet(i){
   });
 }
 
+function setLang(l){try{localStorage.setItem("gym.lang",l);}catch(x){}document.documentElement.lang=l;problem="";gymSync.onchange();render();}
+function langSheet(){
+  openSheet('<h2>'+L("Language","Язык")+'</h2>'+Object.keys(LANGS).map(function(l){return '<button data-s="pick" data-l="'+l+'"'+(l===LANG()?' style="background:var(--accent);color:var(--ink)"':"")+'>'+LANGS[l]+'</button>';}).join("")+cancelBtn(),{pick:function(b){closeSheet();setLang(b.dataset.l);}});
+}
 function syncSheet(){
   var on=gymSync.repo();
   openSheet('<h2>'+(on?L("Your account","Твой аккаунт"):L("Sign in to your account","Вход в аккаунт"))+'</h2><p class="mute">'+L("Workouts, plan and calendar are kept in your own private GitHub repository. Other people who use the app cannot see them.","Тренировки, план и календарь лежат в твоём закрытом репозитории GitHub. Другие пользователи приложения их не видят.")+'</p>'+
@@ -778,8 +785,8 @@ function signOut(){
 /* The person's own AI works with the person's own repository. */
 function aiText(){
   var r=gymSync.repo();
-  return L("Be my training coach. My workouts are in my private GitHub repository "+r+". Read CLAUDE.md there first, then data.json, and follow those instructions. If you have no access to the repository, tell me how to connect it.",
-    "Будь моим тренером. Мои тренировки лежат в моём закрытом репозитории GitHub "+r+". Сначала прочитай там CLAUDE.md, потом data.json, и действуй по этим инструкциям. Если доступа к репозиторию нет, скажи, как его подключить.");
+  return L("Be my training coach. My workouts are in my private GitHub repository {r}. Read CLAUDE.md there first, then data.json, and follow those instructions. If you have no access to the repository, tell me how to connect it.",
+    "Будь моим тренером. Мои тренировки лежат в моём закрытом репозитории GitHub {r}. Сначала прочитай там CLAUDE.md, потом data.json, и действуй по этим инструкциям. Если доступа к репозиторию нет, скажи, как его подключить.").replace("{r}",r);
 }
 function aiSheet(){
   if(!gymSync.repo()){syncSheet();return;}
@@ -799,7 +806,7 @@ function aiSheet(){
 var guide=$("#guide"), setup=ls("setup");
 if(!setup){
   setup={done:!!gymSync.repo()};ls("setup",setup);
-  try{if(!setup.done&&!localStorage.getItem("gym.lang")){localStorage.setItem("gym.lang","ru");document.documentElement.lang="ru";}}catch(x){}
+  try{if(!setup.done&&!localStorage.getItem("gym.lang")){var nl=String(navigator.language||"en").slice(0,2).toLowerCase();nl=LANGS[nl]?nl:"en";localStorage.setItem("gym.lang",nl);document.documentElement.lang=nl;}}catch(x){}
 }
 function mark(k){setup[k]=true;ls("setup",setup);}
 function installed(){return navigator.standalone===true||matchMedia("(display-mode: standalone)").matches;}
@@ -815,7 +822,7 @@ function stepsHtml(){
     stepHtml(2,ok[1],L("Create your account","Создай свой аккаунт"),L("The account works through free GitHub. Workouts, plan and calendar go to your own private repository, other users cannot see them. In the token choose Only select repositories → gym-data; Contents must be Read and write. The token works for a year.","Аккаунт работает через бесплатный GitHub. Тренировки, план и календарь лежат в твоём закрытом репозитории, другие пользователи их не видят. В токене выбери Only select repositories → gym-data, у Contents должно стоять Read and write. Токен действует год."),
       '<a href="https://github.com/signup" target="_blank" rel="noopener">'+L("Create a GitHub account","Создать аккаунт GitHub")+'</a>'+
       '<a href="https://github.com/new?name=gym-data&visibility=private" target="_blank" rel="noopener">'+L("Create the repository","Создать репозиторий")+'</a>'+
-      '<a href="https://github.com/settings/personal-access-tokens/new?name=Gym&expires_in=366&contents=write" target="_blank" rel="noopener">'+L("Create the token","Создать токен")+'</a>'+
+      '<a href="https://github.com/settings/personal-access-tokens/new?name=Gym&expires_in=365&contents=write" target="_blank" rel="noopener">'+L("Create the token","Создать токен")+'</a>'+
       '<button data-g="sync" style="background:var(--accent);color:var(--ink)">'+L("Sign in","Войти")+'</button>')+
     stepHtml(3,ok[2],L("Check the plan","Проверь план"),L("There is a ready 3-day plan. Change exercises, sets and weekdays to suit you.","Внутри готовый план на 3 дня. Поменяй упражнения, подходы и дни недели под себя."),
       '<button data-g="plan">'+L("Open the plan","Открыть план")+'</button><button data-g="planok" class="ghost">'+L("The plan is fine","План подходит")+'</button>')+
@@ -823,10 +830,14 @@ function stepsHtml(){
       '<button data-g="ai">'+L("Connect AI","Подключить ИИ")+'</button><button data-g="chat">'+L("Add the chat link","Добавить ссылку на чат")+'</button><button data-g="nochat" class="ghost">'+L("Without AI","Без ИИ")+'</button>')+'</ol>';
   return out;
 }
-function openGuide(){
-  if(!guide.hidden) return;
-  guide.firstElementChild.innerHTML='<div class="col"><div class="film"><video src="guide.mp4" poster="guide.jpg" playsinline muted autoplay preload="auto"></video><button data-g="sound">'+L("Turn sound on","Включить звук")+'</button></div><div id="steps" class="col">'+stepsHtml()+'</div><button class="ghost" data-g="close" id="gclose">'+closeLabel()+'</button></div>';
-  guide.hidden=false;guide.scrollTop=0;
+/* The video exists in Russian and English. */
+function filmLang(){var f=ls("film");return f||(/^(ru|uk)$/.test(LANG())?"ru":"en");}
+function seg(list,cur,g){return '<div class="row">'+list.map(function(x){return '<button class="grow" data-g="'+g+'" data-v="'+x[0]+'" style="min-height:44px;padding:0 2px;font-size:13px;'+(x[0]===cur?"background:var(--text);color:var(--bg)":"")+'" aria-pressed="'+(x[0]===cur)+'">'+x[1]+'</button>';}).join("")+'</div>';}
+function openGuide(){if(guide.hidden){drawGuide();guide.scrollTop=0;}}
+function drawGuide(){
+  var f=filmLang();
+  guide.firstElementChild.innerHTML='<div class="col">'+seg(Object.keys(LANGS).map(function(l){return [l,LANGS[l]];}),LANG(),"lang")+'<div class="film"><video src="guide-'+f+'.mp4" poster="guide-'+f+'.jpg" playsinline muted autoplay preload="auto"></video><button data-g="sound">'+L("Turn sound on","Включить звук")+'</button></div>'+seg([["ru",L("Video: ","Видео: ")+"Русский"],["en",L("Video: ","Видео: ")+"English"]],f,"film")+'<p class="mute" style="text-align:center">'+L("AI-generated voice","Голос создан ИИ")+'</p><div id="steps" class="col">'+stepsHtml()+'</div><button class="ghost" data-g="close" id="gclose">'+closeLabel()+'</button></div>';
+  guide.hidden=false;
   var v=$("video",guide), p=v.play(); if(p) p.catch(function(){});
   v.onended=function(){var b=$("[data-g=sound]",guide);b.hidden=false;b.textContent=L("Watch again","Смотреть ещё раз");};
 }
@@ -842,6 +853,8 @@ guide.addEventListener("click",function(ev){
   var g=b.dataset.g, v=$("video",guide);
   if(g==="sound"){v.muted=false;v.currentTime=0;v.controls=true;b.hidden=true;v.play().catch(function(){b.hidden=false;});return;}
   if(g==="close"){closeGuide();return;}
+  if(g==="lang"){setLang(b.dataset.v);drawGuide();return;}
+  if(g==="film"){ls("film",b.dataset.v);drawGuide();return;}
   if(!v.paused) v.pause();
   if(g==="home") mark("home");
   else if(g==="sync"){syncSheet();return;}
@@ -868,7 +881,7 @@ app.addEventListener("click",function(ev){
   var b=ev.target.closest("[data-act]"); if(!b) return;
   var a=b.dataset.act, v=b.dataset.v, n=Number(v), c;
   if(a==="nav") go(v);
-  else if(a==="lang"){try{localStorage.setItem("gym.lang",v);}catch(x){}document.documentElement.lang=v;problem="";render();}
+  else if(a==="langs") langSheet();
   else if(a==="pick"){if(!active()){pickedDay=n;render();}}
   else if(a==="start") start(n);
   else if(a==="resume") resume();

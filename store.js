@@ -8,8 +8,15 @@
   var subs = [];
 
   /* ---------- language: English by default ---------- */
-  window.LANG = function () { try { return localStorage.getItem("gym.lang") === "ru" ? "ru" : "en"; } catch (e) { return "en"; } };
-  window.L = function (en, ru) { return window.LANG() === "ru" ? ru : en; };
+  window.LANG = function () { try { var l = localStorage.getItem("gym.lang"); return window.LANGS[l] ? l : "en"; } catch (e) { return "en"; } };
+  window.L = function (en, ru) {
+    var lang = window.LANG();
+    if (lang === "en") return en;
+    if (lang === "ru") return ru;
+    var nums = String(en).match(/\d+/g) || [], t = window.I18N[lang][String(en).replace(/\d+/g, "#")];
+    if (t === undefined) { console.warn("No translation:", en); return en; }
+    return t.replace(/#/g, function () { return nums.shift(); });
+  };
   document.documentElement.lang = window.LANG();
 
   function copy(o) { return o === undefined ? undefined : JSON.parse(JSON.stringify(o)); }
@@ -267,7 +274,7 @@
         cfg.repo = info.full_name || cfg.repo;
         /* One account per phone at a time, otherwise two people's workouts would be merged. */
         var own = owner();
-        if (own && own.toLowerCase() !== cfg.repo.toLowerCase()) throw new Error(L("This phone holds the data of " + own + ". Sign out first.", "На телефоне данные аккаунта " + own + ". Сначала выйди из него."));
+        if (own && own.toLowerCase() !== cfg.repo.toLowerCase()) throw new Error(L("This phone holds the data of {r}. Sign out first.", "На телефоне данные аккаунта {r}. Сначала выйди из него.").replace("{r}", own));
         localStorage.setItem("gym.owner", cfg.repo);
         localStorage.setItem("gym.sync", JSON.stringify(cfg));
         return sync().catch(function () { throw new Error(said()); });
